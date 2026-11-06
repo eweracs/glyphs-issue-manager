@@ -115,6 +115,16 @@ public final class GitHubClient {
         return try await paginated(first, maxPages: maxPages)
     }
 
+    /// Every comment on the repository's issues and pull requests, oldest
+    /// first. In that order a new comment changes only the last page, so a
+    /// refresh gets the others back from the ETag cache at no rate-limit cost.
+    public func issueComments(for repo: GitHubRepo, maxPages: Int = 50) async throws -> [GitHubComment] {
+        let first = endpoint(repo, "issues/comments", query: [
+            "per_page": "100", "sort": "created", "direction": "asc",
+        ])
+        return try await paginated(first, maxPages: maxPages)
+    }
+
     /// An issue's comments and events, oldest first. Entries of shapes the
     /// panel doesn't know are skipped.
     public func timeline(for repo: GitHubRepo, issue number: Int, maxPages: Int = 10) async throws -> [TimelineEntry] {

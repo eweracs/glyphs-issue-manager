@@ -54,6 +54,26 @@ final class GitHubClientTests: XCTestCase {
         XCTAssertEqual(comment.id, 99)
     }
 
+    func testIssueCommentsAreOldestFirstWithTheirIssueNumbers() async throws {
+        var seen: URL?
+        StubProtocol.handler = { request in
+            seen = request.url
+            return (200, [:], Data("""
+            [{"id": 99, "body": "See /a.ss01", "user": {"login": "lina-s"},
+              "created_at": "2026-10-19T09:00:00Z", "updated_at": "2026-10-19T09:00:00Z",
+              "html_url": "https://github.com/acme-type/halden-sans/issues/7#issuecomment-99",
+              "issue_url": "https://api.github.com/repos/acme-type/halden-sans/issues/7"}]
+            """.utf8))
+        }
+        let comments = try await client(token: "secret").issueComments(for: repo)
+        let query = Dictionary(uniqueKeysWithValues: (URLComponents(url: seen!, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value) })
+        XCTAssertEqual(seen?.path, "/repos/acme-type/halden-sans/issues/comments")
+        XCTAssertEqual(query["sort"], "created")
+        XCTAssertEqual(query["direction"], "asc")
+        XCTAssertEqual(comments.map(\.issueNumber), [7])
+        XCTAssertEqual(comments.first?.body, "See /a.ss01")
+    }
+
     func testCreateIssuePostsTitleBodyAndLabels() async throws {
         var seen: (method: String?, path: String?, body: [String: Any])?
         StubProtocol.handler = { request in

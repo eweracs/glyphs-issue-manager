@@ -81,3 +81,110 @@ struct GlyphCell: View {
         .accessibilityLabel("Open \(name)\(master.map { " in \($0)" } ?? "")")
     }
 }
+
+/// Glyph cells in one row. When there are more than fit, the row scrolls
+/// sideways (with a trackpad, Shift and the scroll wheel, or the arrows that
+/// show at an edge with more beyond it), a page at a time with the arrows.
+struct GlyphCarousel<Item: Hashable, Cell: View>: View {
+    let items: [Item]
+    /// Every cell is this wide.
+    let cellWidth: CGFloat
+    let spacing: CGFloat
+    @ViewBuilder let cell: (Item) -> Cell
+
+    @State private var viewport: CGFloat = 0
+    @State private var contentWidth: CGFloat = 0
+    @State private var offset: CGFloat = 0
+    @State private var space = UUID()
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: spacing) {
+                    ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                        cell(item).id(index)
+                    }
+                }
+                .background(GeometryReader { geometry in
+                    Color.clear.preference(key: ContentFrameKey.self, value: geometry.frame(in: .named(space)))
+                })
+            }
+            .coordinateSpace(name: space)
+            .background(GeometryReader { geometry in
+                Color.clear.preference(key: ViewportWidthKey.self, value: geometry.size.width)
+            })
+            .onPreferenceChange(ContentFrameKey.self) { frame in
+                offset = -frame.minX
+                contentWidth = frame.width
+            }
+            .onPreferenceChange(ViewportWidthKey.self) { viewport = $0 }
+            .overlay(alignment: .leading) {
+                if offset > 1 {
+                    PageArrow(systemImage: "chevron.left", label: "Show earlier glyphs") {
+                        page(by: -1, proxy)
+                    }
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if offset + viewport < contentWidth - 1 {
+                    PageArrow(systemImage: "chevron.right", label: "Show more glyphs") {
+                        page(by: 1, proxy)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Scrolls a viewport's width of whole cells: forward, the first cell
+    /// cut off at the trailing edge comes to the leading edge; back, the
+    /// first wholly shown comes to the trailing edge.
+    private func page(by direction: Int, _ proxy: ScrollViewProxy) {
+        let stride = cellWidth + spacing
+        guard stride > 0, !items.isEmpty else { return }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            if direction > 0 {
+                let index = min(Int(((offset + viewport + spacing) / stride).rounded(.down)), items.count - 1)
+                proxy.scrollTo(index, anchor: .leading)
+            } else {
+                let firstShown = Int((offset / stride).rounded(.up))
+                proxy.scrollTo(max(firstShown - 1, 0), anchor: .trailing)
+            }
+        }
+    }
+
+    private struct PageArrow: View {
+        let systemImage: String
+        let label: String
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(hovering ? Style.text : Style.icon)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(Style.content))
+                    .overlay(Circle().strokeBorder(Style.border))
+                    .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .padding(.horizontal, 4)
+            .help(label)
+            .accessibilityLabel(label)
+        }
+    }
+}
+
+/// The carousel's row of cells, in the scroll view's coordinates.
+private struct ContentFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+private struct ViewportWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}

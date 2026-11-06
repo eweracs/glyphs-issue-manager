@@ -79,6 +79,13 @@ final class IssuesModel: ObservableObject {
     /// Comments and events per issue, in time order.
     @Published private(set) var activity: [Int: [ActivityItem]] = [:]
     @Published private(set) var loadingActivity: Set<Int> = []
+    /// The text of every comment, per issue, oldest first: loaded for the
+    /// whole repository so glyphs mentioned in comments count as the issue's.
+    @Published private(set) var commentBodies: [Int: [String]] = [:]
+    private var commentBodiesLoadedAt: Date?
+    /// When each issue's thread was last loaded or changed here: the newer
+    /// of it and `commentBodies` has the issue's comments as they are.
+    private var activityChangedAt: [Int: Date] = [:]
     /// First lines of referenced commits' messages, by SHA.
     @Published private(set) var commitMessages: [String: String] = [:]
     /// Collapsed runs of events the user expanded.
@@ -239,7 +246,7 @@ final class IssuesModel: ObservableObject {
     private var reloadTask: Task<Void, Never>?
     private var seen: [String: Date] = [:]
     private var baseline: Date?
-    private var mentionCache: [Int: (updatedAt: Date, glyphs: [MentionedGlyph])] = [:]
+    private var mentionCache: [Int: (updatedAt: Date, comments: [String], glyphs: [MentionedGlyph])] = [:]
     private var taskProgressCache: [Int: (body: String?, progress: (done: Int, total: Int))] = [:]
     private var componentCache: [String: [String]] = [:]
     /// The issue's `updated_at` when its activity was last loaded.
@@ -358,6 +365,9 @@ final class IssuesModel: ObservableObject {
         issues = []
         activity = [:]
         activityLoadedAt = [:]
+        commentBodies = [:]
+        commentBodiesLoadedAt = nil
+        activityChangedAt = [:]
         expandedRuns = []
         selectedIssueNumber = nil
         selectedLabels = []
@@ -414,6 +424,7 @@ final class IssuesModel: ObservableObject {
                 self.establishBaselineIfNeeded(repo)
                 self.loadAccount(for: repo)
                 self.loadRepositoryDetails(for: repo)
+                self.loadCommentBodies(for: repo)
                 if let number = self.selectedIssueNumber { self.loadActivity(for: number) }
             } catch {
                 guard !Task.isCancelled, repo == self.repo else { return }
@@ -467,10 +478,28 @@ final class IssuesModel: ObservableObject {
             if let entries {
                 let items = ActivityBuilder.items(from: entries)
                 self.activity[number] = items
+                self.activityChangedAt[number] = Date()
                 self.activityLoadedAt[number] = issue.updatedAt
                 self.loadCommitMessages(for: items, in: repo)
             }
             self.loadingActivity.remove(number)
+        }
+    }
+
+    /// Loads the text of every comment in the repository, for the glyphs
+    /// they mention. Pages that haven't changed come from the ETag cache.
+    private func loadCommentBodies(for repo: GitHubRepo) {
+        let client = self.client
+        Task { [weak self] in
+            guard let comments = try? await client.issueComments(for: repo) else { return }
+            guard let self, repo == self.repo else { return }
+            var bodies: [Int: [String]] = [:]
+            for comment in comments {
+                guard let number = comment.issueNumber, let body = comment.body else { continue }
+                bodies[number, default: []].append(body)
+            }
+            self.commentBodiesLoadedAt = Date()
+            if bodies != self.commentBodies { self.commentBodies = bodies }
         }
     }
 
@@ -1341,6 +1370,7 @@ final class IssuesModel: ObservableObject {
         issues.removeAll { $0.number == number }
         activity[number] = nil
         activityLoadedAt[number] = nil
+        activityChangedAt[number] = nil
         commentDrafts[number] = nil
         if editingIssue?.number == number { editingIssue = nil }
         if editingComment?.issue == number { editingComment = nil }
@@ -1435,6 +1465,7 @@ final class IssuesModel: ObservableObject {
                     try await client.deleteComment(id, in: repo)
                     guard let self, repo == self.repo else { return }
                     self.activity[number]?.removeAll { $0.id == comment.id }
+                    self.activityChangedAt[number] = Date()
                     self.refreshIssue(number, in: repo)
                 } catch {
                     guard let self, repo == self.repo else { return }
@@ -1549,6 +1580,7 @@ final class IssuesModel: ObservableObject {
             guard case .comment(let comment) = item, comment.commentID == updated.id else { return item }
             return .comment(comment.updated(from: updated))
         }
+        activityChangedAt[number] = Date()
     }
 
     /// Fetches one issue again (its comment count changed) and its activity.
@@ -1733,12 +1765,16 @@ final class IssuesModel: ObservableObject {
     // MARK: - Glyph mentions
 
     /// Glyphs mentioned in the issue that exist in the font: slash notation
-    /// in the title and body, in a master if it names one of the font's
-    /// (`@Bold/a`).
+    /// in the title, the body and the comments, in a master if it names one
+    /// of the font's (`@Bold/a`).
     func mentions(of issue: GitHubIssue) -> [MentionedGlyph] {
-        if let cached = mentionCache[issue.number], cached.updatedAt == issue.updatedAt { return cached.glyphs }
-        let candidates = GlyphMentions.mentions(in: issue.title).map { ($0.name, $0.master?.name) }
-            + GlyphMentions.mentions(in: issue.body ?? "").map { ($0.name, $0.master?.name) }
+        let comments = commentTexts(of: issue)
+        if let cached = mentionCache[issue.number], cached.updatedAt == issue.updatedAt, cached.comments == comments {
+            return cached.glyphs
+        }
+        let candidates = ([issue.title, issue.body ?? ""] + comments).flatMap { text in
+            GlyphMentions.mentions(in: text).map { ($0.name, $0.master?.name) }
+        }
         var glyphs: [MentionedGlyph] = []
         if let font = currentFont {
             var seen = Set<MentionedGlyph>()
@@ -1755,8 +1791,22 @@ final class IssuesModel: ObservableObject {
                 }
             }
         }
-        mentionCache[issue.number] = (issue.updatedAt, glyphs)
+        mentionCache[issue.number] = (issue.updatedAt, comments, glyphs)
         return glyphs
+    }
+
+    /// The issue's comments, oldest first: from its thread when that is
+    /// newer than the repository's comments (it follows changes made here
+    /// at once), else from those.
+    private func commentTexts(of issue: GitHubIssue) -> [String] {
+        if let items = activity[issue.number], let changed = activityChangedAt[issue.number],
+           commentBodiesLoadedAt.map({ changed > $0 }) ?? true {
+            return items.compactMap { item in
+                guard case .comment(let comment) = item else { return nil }
+                return comment.body
+            }
+        }
+        return commentBodies[issue.number] ?? []
     }
 
     /// The font's master that `@written` names.

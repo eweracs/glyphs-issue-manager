@@ -160,6 +160,13 @@ public struct GitHubComment: Decodable, Hashable, Identifiable {
     public let createdAt: Date
     public let updatedAt: Date
     public let htmlURL: URL
+    /// The API URL of the issue (or pull request) the comment is on.
+    public let issueURL: URL?
+
+    /// The number of the issue the comment is on, from `issue_url`.
+    public var issueNumber: Int? {
+        issueURL.flatMap { Int($0.lastPathComponent) }
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, body, user
@@ -167,6 +174,7 @@ public struct GitHubComment: Decodable, Hashable, Identifiable {
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case htmlURL = "html_url"
+        case issueURL = "issue_url"
     }
 }
 

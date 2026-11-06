@@ -9,6 +9,16 @@ them, not how.
 
 ## [Unreleased]
 
+### Changed
+
+- **Glyphs mentioned in comments count.** A glyph written as `/a` in a
+  comment now shows among the issue's mentioned glyphs, in the list and
+  at the top of the issue, and the glyph filter and `/name` search find
+  the issue by it.
+- **Mentioned glyphs in one row.** At the top of an issue, glyphs that
+  don't fit in one row scroll sideways; arrows at the edges page through
+  them.
+
 ## [0.1.2] — 2026-11-02
 
 Check/uncheck tasks by clicking their box directly.

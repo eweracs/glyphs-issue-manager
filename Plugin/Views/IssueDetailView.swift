@@ -200,17 +200,16 @@ struct IssueDetailView: View {
                                 .foregroundColor(Style.secondaryText)
                                 .padding(.top, 4)
                         }
-                        FlowLayout(spacing: compact ? 8 : 10, lineSpacing: compact ? 8 : 10) {
-                            ForEach(group.glyphs, id: \.self) { glyph in
-                                GlyphCell(
-                                    name: glyph.name,
-                                    master: glyph.master?.name,
-                                    outline: model.outline(of: glyph.name, in: glyph.master),
-                                    relatedTo: related.contains(glyph.name) ? model.currentGlyph : nil,
-                                    large: !compact
-                                ) {
-                                    model.openGlyphs([glyph])
-                                }
+                        // One row; more than fit scroll sideways.
+                        GlyphCarousel(items: group.glyphs, cellWidth: compact ? 72 : 88, spacing: compact ? 8 : 10) { glyph in
+                            GlyphCell(
+                                name: glyph.name,
+                                master: glyph.master?.name,
+                                outline: model.outline(of: glyph.name, in: glyph.master),
+                                relatedTo: related.contains(glyph.name) ? model.currentGlyph : nil,
+                                large: !compact
+                            ) {
+                                model.openGlyphs([glyph])
                             }
                         }
                     }
