@@ -2,7 +2,7 @@
 
 What changed in each release of the GitHub Issues plugin, newest first.
 Versions follow [Semantic Versioning](https://semver.org/). The top
-released heading is the bundle's version, and `release.command` turns
+released heading is the bundle’s version, and `release.command` turns
 the `[Unreleased]` section into the release and its GitHub notes (see
 RELEASING.md). Write for people using the plugin: what changed for
 them, not how.
@@ -12,11 +12,11 @@ them, not how.
 ### Changed
 
 - **Glyphs mentioned in comments count.** A glyph written as `/a` in a
-  comment now shows among the issue's mentioned glyphs, in the list and
+  comment now shows among the issue’s mentioned glyphs, in the list and
   at the top of the issue, and the glyph filter and `/name` search find
   the issue by it.
 - **Mentioned glyphs in one row.** At the top of an issue, glyphs that
-  don't fit in one row scroll sideways; arrows at the edges page through
+  don’t fit in one row scroll sideways; arrows at the edges page through
   them.
 
 ## [0.1.2] — 2026-11-02
@@ -43,7 +43,7 @@ only count when written with a slash.
 ### Added
 
 - **Glyphs in a master.** Write `@Bold/a/b` to reference `a` and `b` in the
-  master Bold. `@` suggests the font's masters before collaborators. Write
+  master Bold. `@` suggests the font’s masters before collaborators. Write
   multiple masters and glyphs space-separated: `@Bold/a/b @Regular/a/c`.
 
 ## [0.1.0] — 2026-10-26
@@ -53,8 +53,8 @@ of the current font and allows issue management without leaving Glyphs.
 
 ### Added
 
-- **The current font's issues.** *Window → GitHub Issues* finds the
-  font's git repository and its GitHub remote and lists the open and
+- **The current font’s issues.** *Window → GitHub Issues* finds the
+  font’s git repository and its GitHub remote and lists the open and
   closed issues, with search, a *Current glyph* filter for issues that
   mention the current glyph, its variants, or glyphs that use it as a
   component, and a menu to filter by label, assignee and milestone and
@@ -63,11 +63,11 @@ of the current font and allows issue management without leaving Glyphs.
   plain title words) show as outlines and open in an Edit tab.
 - **Activity.** Comments and history of the issues, as a timeline.
 - **Comment, close, reopen, create.** A comment box (⌘↩ to post), *Close
-  with comment*, a button that adds the selected glyphs' names, images
+  with comment*, a button that adds the selected glyphs’ names, images
   pasted or dropped in and uploaded to GitHub and a form for new issues
   with labels.
 - **Edit, label, assign, delete.** Access additional options through an
-  issue's *⋯* menu.
+  issue’s *⋯* menu.
 - **Suggestions while typing.** `@` suggests people, `#` issues and `/`
   glyph names from the font, with their outlines.
 - **Sign-in** with a token kept in the Keychain, or an existing `gh`
