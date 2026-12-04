@@ -32,6 +32,27 @@ enum Style {
     static let rail = dynamic(light: 0xEAEAED, dark: 0x343437)
     static let neutralPill = dynamic(light: 0xEDEDF0, dark: 0x3A3A3D)
 
+    /// Glyphs' color labels as it shows them by default, for a label no
+    /// glyph in the font has (IssuesModel.swatch(for:)).
+    static func labelColor(_ label: GlyphCollection.LabelColor) -> Color {
+        let rgb: (Double, Double, Double)
+        switch label {
+        case .red: rgb = (0.98, 0.33, 0.30)
+        case .orange: rgb = (0.99, 0.60, 0.22)
+        case .brown: rgb = (0.66, 0.46, 0.29)
+        case .yellow: rgb = (0.99, 0.84, 0.22)
+        case .lightGreen: rgb = (0.56, 0.85, 0.37)
+        case .darkGreen: rgb = (0.18, 0.58, 0.29)
+        case .lightBlue: rgb = (0.42, 0.78, 0.96)
+        case .darkBlue: rgb = (0.22, 0.42, 0.86)
+        case .purple: rgb = (0.58, 0.37, 0.84)
+        case .magenta: rgb = (0.93, 0.36, 0.72)
+        case .lightGray: rgb = (0.76, 0.76, 0.76)
+        case .charcoal: rgb = (0.33, 0.33, 0.33)
+        }
+        return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
+    }
+
     // Issue states
     static let openIcon = dynamic(light: 0x1A7F37, dark: 0x3FB950)
     static let openFill = dynamic(light: 0x1A7F37, dark: 0x238636)

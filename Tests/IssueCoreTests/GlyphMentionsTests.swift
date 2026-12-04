@@ -101,6 +101,23 @@ final class GlyphMentionsTests: XCTestCase {
         XCTAssertNil(GlyphMentions.written(master: "★"))
     }
 
+    func testRuns() {
+        func runs(_ text: String) -> [String] {
+            GlyphMentions.runs(in: text).map { run in
+                (run.master.map { "@" + $0.name } ?? "") + run.names.map { "/" + $0 }.joined()
+            }
+        }
+        XCTAssertEqual(runs("Space /H/H/o/H/H and /n/o/n"), ["/H/H/o/H/H", "/n/o/n"], "repeats stay")
+        XCTAssertEqual(runs("@Bold/a/b/c, /a /b"), ["@Bold/a/b/c", "/a", "/b"])
+        XCTAssertEqual(runs("@Bold/a/b @Regular/a/c"), ["@Bold/a/b", "@Regular/a/c"])
+        XCTAssertEqual(runs("@Bold/a/b@Bold/c"), ["@Bold/a/b"], "a master needs a word of its own")
+        XCTAssertEqual(runs("/a./b"), ["/a", "/b"], "a full stop ends a run")
+        XCTAssertEqual(runs("@Bold/a/1/b"), ["@Bold/a/b"], "a name that can't be one doesn't end it")
+        let run = GlyphMentions.runs(in: "See @Bold/a/b").first
+        XCTAssertEqual(run?.master?.range, NSRange(location: 4, length: 5))
+        XCTAssertEqual(run?.mentions.map(\.range), [NSRange(location: 9, length: 2), NSRange(location: 11, length: 2)])
+    }
+
     func testRelation() {
         let components: [String: [String]] = [
             "adieresis": ["a", "dieresiscomb"],

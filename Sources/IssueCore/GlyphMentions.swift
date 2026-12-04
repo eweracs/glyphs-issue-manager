@@ -74,6 +74,40 @@ public enum GlyphMentions {
         return result
     }
 
+    /// Glyphs written together, `/a/b/c` or `@Bold/a/b/c`: a string of
+    /// glyphs as an Edit tab shows it, in order, repeats included.
+    public struct Run: Equatable {
+        public let mentions: [Mention]
+
+        /// The master the run follows; nil for a plain run.
+        public var master: Master? { mentions.first?.master }
+        public var names: [String] { mentions.map(\.name) }
+    }
+
+    /// The runs `mentions(in:)` are in, in order.
+    public static func runs(in text: String) -> [Run] {
+        runs(of: mentions(in: text))
+    }
+
+    /// Mentions in runs: those after the same `@master`, and plain ones
+    /// that follow each other without a gap (`/a/b`, not `/a /b`).
+    public static func runs(of mentions: [Mention]) -> [Run] {
+        var runs: [[Mention]] = []
+        for mention in mentions {
+            if let previous = runs.last?.last, continues(previous, with: mention) {
+                runs[runs.count - 1].append(mention)
+            } else {
+                runs.append([mention])
+            }
+        }
+        return runs.map(Run.init)
+    }
+
+    private static func continues(_ previous: Mention, with next: Mention) -> Bool {
+        if let master = next.master { return previous.master == master }
+        return previous.master == nil && next.range.location == NSMaxRange(previous.range)
+    }
+
     /// Glyph names written without a master, in order of first appearance,
     /// without duplicates.
     public static func names(in text: String) -> [String] {

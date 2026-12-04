@@ -15,6 +15,15 @@ them, not how.
   beside the glyph button, the button writes `@Bold/a`, in the master
   you’re editing. If the cursor is already in that master’s glyphs
   (`@Bold/a`), it just adds the next one: `@Bold/a/b`.
+- **Open a run as a string.** Click `@Bold` in `@Bold/a/b/c` to open
+  `abc` in Bold in one Edit tab, repeats included (`@Bold/H/H/o/H/H`).
+  ⌥-click any glyph of a run, with or without a master, to do the same.
+- **Glyphs by tag or color.** Write `tag:wip` for the glyphs tagged
+  “wip”, `color:red` (or `colour:red`) for those with the red color
+  label. Click one to open its glyphs; the issue shows them with its
+  mentioned glyphs. `tag:` and `color:` suggest the font’s tags and
+  colors as you type. They don’t count for the current glyph filter or
+  `/name` search.
 
 ### Changed
 

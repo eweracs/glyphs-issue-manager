@@ -1882,6 +1882,62 @@ final class IssuesModel: ObservableObject {
         GlyphsContext.openTab(with: glyphs)
     }
 
+    /// Opens what a glyph link in a text points to: a glyph, a run of them
+    /// as a string (repeats included), or the glyphs with a tag or color.
+    func open(_ link: GlyphLink) {
+        switch link {
+        case .glyph(let name, let id, _):
+            openGlyphs([MentionedGlyph(name: name, master: id.flatMap(master(id:)))])
+        case .run(let names, let id):
+            let master = id.flatMap(master(id:))
+            GlyphsContext.openTab(with: names.map { MentionedGlyph(name: $0, master: master) }, keepingRepeats: true)
+        case .collection(let collection):
+            openGlyphs(glyphs(in: collection))
+        }
+    }
+
+    private func master(id: String) -> FontMaster? {
+        masters.first { $0.id == id }
+    }
+
+    // MARK: - Tags and colors
+
+    /// The tags and colors (`tag:wip`, `color:red`) that the issue's title,
+    /// description and comments name and the font's glyphs have, in order
+    /// of first mention. Their glyphs show with the mentioned ones but
+    /// aren't mentioned themselves: the current glyph filter and `/name`
+    /// search pass them by.
+    func collections(of issue: GitHubIssue) -> [GlyphCollection] {
+        var seen = Set<GlyphCollection>()
+        return ([issue.title, issue.body ?? ""] + commentTexts(of: issue))
+            .flatMap { GlyphCollection.mentions(in: $0).map(\.collection) }
+            .compactMap(collectionInFont)
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// The tag or color as the font has it (a tag as the font spells it),
+    /// if a glyph has it; nil if none does: then it isn't about this font.
+    func collectionInFont(_ collection: GlyphCollection) -> GlyphCollection? {
+        guard let font = currentFont else { return nil }
+        if case .tag(let written) = collection {
+            return GlyphsContext.tags(in: font).first { GlyphCollection.tag(written, matches: $0) }.map(GlyphCollection.tag)
+        }
+        return GlyphsContext.glyphNames(in: collection, of: font).isEmpty ? nil : collection
+    }
+
+    /// The glyphs with a tag or color, in the font's order and the current
+    /// master.
+    func glyphs(in collection: GlyphCollection) -> [MentionedGlyph] {
+        guard let font = currentFont else { return [] }
+        return GlyphsContext.glyphNames(in: collection, of: font).map { MentionedGlyph(name: $0, master: nil) }
+    }
+
+    /// How a color label looks: as the font's glyphs with it show it, or
+    /// as Glyphs shows it by default.
+    func swatch(for label: GlyphCollection.LabelColor) -> Color {
+        currentFont.flatMap { GlyphsContext.color(of: label, in: $0) }.map(Color.init(nsColor:)) ?? Style.labelColor(label)
+    }
+
     // MARK: - Suggestions
 
     /// Suggestions for what is typed in a text about the issue `number`
@@ -1889,7 +1945,8 @@ final class IssuesModel: ObservableObject {
     /// those in the issue first, then whoever can be assigned or has opened
     /// issues. Issues: by number or title, recently updated first. Glyphs:
     /// by name in the font's order, drawn in the master they follow
-    /// (`@Bold/a`); after a bare `/`, the selected glyphs.
+    /// (`@Bold/a`); after a bare `/`, the selected glyphs. Tags and colors
+    /// that the font's glyphs have, with how many do.
     func suggestions(for query: CompletionQuery, issue number: Int?) -> [Suggestion] {
         let typed = query.text.lowercased()
         let limit = 8
@@ -1950,6 +2007,42 @@ final class IssuesModel: ObservableObject {
             }
             let master = query.master.flatMap { self.master(written: $0) }
             return names.prefix(limit).map { Suggestion(kind: .glyph($0, outline(of: $0, in: master))) }
+
+        case .tag:
+            guard let font = currentFont else { return [] }
+            let key = GlyphMentions.masterKey(query.text)
+            let tags = GlyphsContext.tags(in: font).filter { GlyphCollection.tag($0).written != nil }
+            let starting = tags.filter { GlyphMentions.masterKey($0).hasPrefix(key) }
+            let containing = key.isEmpty ? [] : tags.filter {
+                let tag = GlyphMentions.masterKey($0)
+                return !tag.hasPrefix(key) && tag.contains(key)
+            }
+            return (starting + containing).prefix(limit).map { tag in
+                Suggestion(kind: .tag(tag, count: GlyphsContext.glyphNames(in: .tag(tag), of: font).count))
+            }
+
+        case .color, .colour:
+            guard let font = currentFont else { return [] }
+            let key = GlyphMentions.masterKey(query.text)
+            let named = GlyphCollection.LabelColor(written: query.text)
+            // All the font uses (at most 13), the typed name or alias first.
+            var found: [(collection: GlyphCollection, count: Int, starts: Bool)] = []
+            for collection in GlyphCollection.LabelColor.allCases.map(GlyphCollection.color) + [.customColor] {
+                let name: String
+                switch collection {
+                case .color(let label): name = label.name
+                default: name = "custom"
+                }
+                let nameKey = GlyphMentions.masterKey(name)
+                let isNamed = { if case .color(let label) = collection { return label == named } else { return false } }()
+                guard key.isEmpty || nameKey.contains(key) || isNamed else { continue }
+                let count = GlyphsContext.glyphNames(in: collection, of: font).count
+                if count > 0 { found.append((collection, count, nameKey.hasPrefix(key) || isNamed)) }
+            }
+            return (found.filter(\.starts) + found.filter { !$0.starts }).map { item in
+                let swatch: Color? = { if case .color(let label) = item.collection { return self.swatch(for: label) } else { return nil } }()
+                return Suggestion(kind: .color(item.collection, swatch, count: item.count, key: query.trigger.rawValue))
+            }
         }
     }
 

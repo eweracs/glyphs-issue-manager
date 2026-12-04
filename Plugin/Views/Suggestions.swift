@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Something to complete a query with (CompletionQuery): a person, a
-/// master, an issue or a glyph.
+/// master, an issue, a glyph, a tag or a color.
 struct Suggestion: Identifiable {
     enum Kind {
         case person(GitHubUser)
@@ -10,6 +10,11 @@ struct Suggestion: Identifiable {
         case master(FontMaster, GlyphOutline?)
         case issue(GitHubIssue)
         case glyph(String, GlyphOutline?)
+        /// With how many glyphs have it.
+        case tag(String, count: Int)
+        /// A label (with its swatch) or custom colors, after `key` as
+        /// typed: `color:` or `colour:`.
+        case color(GlyphCollection, Color?, count: Int, key: String)
     }
 
     let kind: Kind
@@ -20,6 +25,9 @@ struct Suggestion: Identifiable {
         case .master(let master, _): return "master:" + master.id
         case .issue(let issue): return "#\(issue.number)"
         case .glyph(let name, _): return "/" + name
+        case .tag(let name, _): return GlyphCollection.tag(name).written ?? "tag:"
+        case .color(let collection, _, _, let key):
+            return key + (collection.written.map { String($0.dropFirst("color:".count)) } ?? "")
         }
     }
 
@@ -28,7 +36,7 @@ struct Suggestion: Identifiable {
     /// is followed by the slash of its first glyph: `@Bold/`.
     var insertion: String {
         switch kind {
-        case .person, .issue: return id + " "
+        case .person, .issue, .tag, .color: return id + " "
         case .master(let master, _): return "@" + (master.written ?? "") + "/"
         case .glyph: return id
         }
@@ -170,9 +178,27 @@ struct SuggestionList: View {
                 Text(name)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundColor(Style.text)
+            case .tag(let name, let count):
+                collectionRow(.tag(name), swatch: nil, count: count)
+            case .color(let collection, let swatch, let count, _):
+                collectionRow(collection, swatch: swatch, count: count)
             }
         }
         .lineLimit(1)
         .truncationMode(.tail)
+    }
+
+    @ViewBuilder
+    private func collectionRow(_ collection: GlyphCollection, swatch: Color?, count: Int) -> some View {
+        CollectionMark(collection: collection, swatch: swatch, size: 12)
+            .foregroundColor(Style.secondaryText)
+            .frame(width: 22, height: 22)
+        Text(collection.title)
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundColor(Style.text)
+        Spacer(minLength: 6)
+        Text(count == 1 ? "1 glyph" : "\(count) glyphs")
+            .font(.system(size: 11))
+            .foregroundColor(Style.secondaryText)
     }
 }

@@ -59,4 +59,21 @@ final class CompletionQueryTests: XCTestCase {
         XCTAssertNil(CompletionQuery.at(3, in: text), "the caret inside the name")
         XCTAssertEqual(CompletionQuery.at(7, in: text)?.text, "lina-s")
     }
+
+    func testTagsAndColors() {
+        XCTAssertEqual(query("Spacing tag:"), "tag:")
+        XCTAssertEqual(query("Spacing tag:wi"), "tag:wi")
+        XCTAssertEqual(query("Tag:Needs-rev"), "tag:Needs-rev", "in any case")
+        XCTAssertEqual(query("(tag:überarb"), "tag:überarb", "letters of any script")
+        XCTAssertEqual(query("See color:light-g"), "color:light-g")
+        XCTAssertEqual(query("**color:"), "color:", "after emphasis")
+        XCTAssertEqual(query("See colour:light-g"), "colour:light-g", "British spelling")
+        XCTAssertNil(query("hashtag:wip"), "inside a word")
+        XCTAssertNil(query("https://example.com/tag:wip"), "in a path")
+        XCTAssertNil(query("tag:wip "), "after the word")
+        XCTAssertNil(query("label:wip"))
+        let found = CompletionQuery.at(13, in: "Spacing tag:w")
+        XCTAssertEqual(found?.trigger, .tag)
+        XCTAssertEqual(found?.range, NSRange(location: 8, length: 5), "what a suggestion replaces")
+    }
 }

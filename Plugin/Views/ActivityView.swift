@@ -135,9 +135,10 @@ private struct ActivityCommentRow: View {
                         html: comment.bodyHTML,
                         glyphNames: glyphNames,
                         masters: model.masters,
+                        collectionInFont: model.collectionInFont,
                         fontSize: compact ? 12.5 : 13,
                         repo: model.repo,
-                        openGlyph: { model.openGlyphs([$0]) },
+                        open: model.open,
                         openLink: model.openInPanel,
                         setTask: comment.commentID.flatMap { id in
                             model.canCheckTasks(of: comment) ? { ordinal, checked in

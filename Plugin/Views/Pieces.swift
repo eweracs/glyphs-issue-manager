@@ -189,6 +189,46 @@ struct AvatarStack: View {
     }
 }
 
+/// A tag's mark, a color label's swatch, or for custom colors a wheel.
+struct CollectionMark: View {
+    let collection: GlyphCollection
+    /// The label's color (IssuesModel.swatch(for:)).
+    let swatch: Color?
+    var size: CGFloat = 9
+
+    var body: some View {
+        Group {
+            switch collection {
+            case .tag:
+                Image(systemName: "tag")
+                    .font(.system(size: size + 1, weight: .medium))
+            case .color:
+                Circle()
+                    .fill(swatch ?? Style.secondaryText)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+                    .frame(width: size, height: size)
+            case .customColor:
+                Circle()
+                    .fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
+                    .frame(width: size, height: size)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+extension GlyphCollection {
+    /// As the panel names it: the tag, the label (“Light Green”), or
+    /// “Custom Colors”.
+    var title: String {
+        switch self {
+        case .tag(let name): return name
+        case .color(let label): return label.name
+        case .customColor: return "Custom Colors"
+        }
+    }
+}
+
 struct SectionTitle: View {
     let text: String
 

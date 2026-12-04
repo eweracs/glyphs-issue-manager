@@ -2,13 +2,20 @@ import Foundation
 
 /// What is being typed that suggestions can complete, as on GitHub: a
 /// person after `@`, an issue after `#`; and, for Glyphs, a master after
-/// `@` and a glyph after `/`.
+/// `@`, a glyph after `/`, a tag after `tag:` and a color after `color:`
+/// or `colour:`.
 public struct CompletionQuery: Equatable {
-    public enum Trigger: Character {
+    public enum Trigger: String {
         /// A person, or a master (`@Bold/a`).
         case person = "@"
         case issue = "#"
         case glyph = "/"
+        /// A tag of the font's glyphs (GlyphCollection).
+        case tag = "tag:"
+        /// A color label (GlyphCollection).
+        case color = "color:"
+        /// A color label, in British spelling.
+        case colour = "colour:"
     }
 
     public let trigger: Trigger
@@ -48,10 +55,11 @@ public struct CompletionQuery: Equatable {
             return CharacterSet.whitespacesAndNewlines.contains(previous) || "([{\"'“‘".unicodeScalars.contains(previous)
         }
 
+        if let query = collectionQuery(at: caret, in: string) { return query }
         if isName(caret) { return nil }
         var start = caret
         while start > 0, isName(start - 1), caret - start < 64 { start -= 1 }
-        guard let triggerScalar = scalar(start - 1), let trigger = Trigger(rawValue: Character(triggerScalar)) else { return nil }
+        guard let triggerScalar = scalar(start - 1), let trigger = Trigger(rawValue: String(triggerScalar)) else { return nil }
         let typed = string.substring(with: NSRange(location: start, length: caret - start))
         let at = start - 1
         var master: String?
@@ -61,6 +69,8 @@ public struct CompletionQuery: Equatable {
             guard opensWord(at), typed.unicodeScalars.allSatisfy({ isASCIIAlphanumeric($0) || $0 == "-" }) else { return nil }
         case .issue:
             guard opensWord(at), typed.unicodeScalars.allSatisfy(isASCIIAlphanumeric) else { return nil }
+        case .tag, .color, .colour:
+            return nil
         case .glyph:
             // Back to the start of the run of names and slashes this one is in.
             var runStart = at
@@ -77,6 +87,32 @@ public struct CompletionQuery: Equatable {
             }
         }
         return CompletionQuery(trigger: trigger, text: typed, range: NSRange(location: at, length: caret - at), master: master)
+    }
+
+    /// `tag:wi|`, `color:|` or `colour:|`: the key is a word of its own, as
+    /// GlyphCollection.mentions(in:) reads it, in any case.
+    private static func collectionQuery(at caret: Int, in string: NSString) -> CompletionQuery? {
+        func scalar(_ index: Int) -> Unicode.Scalar? {
+            guard index >= 0, index < string.length else { return nil }
+            return Unicode.Scalar(string.character(at: index))
+        }
+        func isValue(_ index: Int) -> Bool {
+            scalar(index).map(GlyphMentions.isMasterCharacter) ?? false
+        }
+        if isValue(caret) { return nil }
+        var start = caret
+        while start > 0, isValue(start - 1), caret - start < 64 { start -= 1 }
+        guard scalar(start - 1) == ":" else { return nil }
+        for trigger in [Trigger.tag, .color, .colour] {
+            let length = trigger.rawValue.utf16.count
+            let keyStart = start - length
+            guard keyStart >= 0,
+                  string.substring(with: NSRange(location: keyStart, length: length)).lowercased() == trigger.rawValue,
+                  GlyphCollection.canStart(after: scalar(keyStart - 1)) else { continue }
+            let typed = string.substring(with: NSRange(location: start, length: caret - start))
+            return CompletionQuery(trigger: trigger, text: typed, range: NSRange(location: keyStart, length: caret - keyStart))
+        }
+        return nil
     }
 
     private static func isASCIIAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {

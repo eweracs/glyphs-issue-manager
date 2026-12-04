@@ -1,9 +1,12 @@
+import AppKit
 import SwiftUI
 
 /// Renders an issue or comment body. `/glyphname` mentions that exist in the
 /// font become links that open the glyph in a new Edit tab, in the master
-/// named before them (`@Bold/a`); issues, commits, people and web addresses
-/// become links as on GitHub (References).
+/// named before them (`@Bold/a`); `@Bold` opens its glyphs as a string, as
+/// ⌥-clicking any of a run's glyphs does. `tag:wip` and `color:red` open
+/// the glyphs with that tag or color. Issues, commits, people and web
+/// addresses become links as on GitHub (References).
 struct MarkdownView: View {
     let markdown: String?
     let html: String?
@@ -11,11 +14,15 @@ struct MarkdownView: View {
     let glyphNames: Set<String>
     /// The font's masters, for glyphs mentioned in one.
     var masters: [FontMaster] = []
+    /// A tag or color as the font has it (IssuesModel.collectionInFont),
+    /// nil for one that isn't about the font: those aren't links.
+    var collectionInFont: (GlyphCollection) -> GlyphCollection? = { _ in nil }
     var fontSize: CGFloat = 13
     var imageMaxWidth: CGFloat?
     /// The repository `#12` and bare SHAs refer to.
     var repo: GitHubRepo?
-    let openGlyph: (MentionedGlyph) -> Void
+    /// Opens glyphs a link points to.
+    let open: (GlyphLink) -> Void
     /// Opens a link in the panel, if it can (one of the repository's
     /// issues); otherwise it opens in the browser.
     var openLink: ((URL) -> Bool)?
@@ -24,8 +31,6 @@ struct MarkdownView: View {
     var setTask: ((Int, Bool) -> Void)?
     /// Boxes clicked and still being saved, which show as clicked.
     var pendingTasks: [Int: Bool] = [:]
-
-    static let glyphScheme = "glyphs-issue-glyph"
 
     var body: some View {
         let blocks = MarkdownParser.blocks(from: markdown ?? "")
@@ -48,8 +53,16 @@ struct MarkdownView: View {
         .lineSpacing(fontSize * 0.4)
         .textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { url in
-            if url.scheme == MarkdownView.glyphScheme {
-                if let glyph = glyph(at: url) { openGlyph(glyph) }
+            if url.scheme == GlyphLink.scheme {
+                switch GlyphLink(url: url) {
+                // ⌥-click: the run the glyph is in, as a string.
+                case .glyph(_, let master, let run) where run.count > 1 && NSEvent.modifierFlags.contains(.option):
+                    open(.run(run, master: master))
+                case let link?:
+                    open(link)
+                case nil:
+                    break
+                }
                 return .handled
             }
             if let openLink, openLink(url) { return .handled }
@@ -156,6 +169,7 @@ struct MarkdownView: View {
         )) ?? AttributedString(text)
         if let repo { linkReferences(in: &attributed, repo: repo, linked: linked) }
         linkGlyphMentions(in: &attributed)
+        linkCollections(in: &attributed)
         return attributed
     }
 
@@ -181,44 +195,46 @@ struct MarkdownView: View {
     /// Turns `/name` into a link for every glyph name that exists in the
     /// font, in the master before it (`@Bold/a`) if the font has that
     /// master; with another master, it isn't this font's glyph. `@Bold`
-    /// shows muted: it says which master, and isn't a link itself.
+    /// links to its run's glyphs as one string.
     private func linkGlyphMentions(in attributed: inout AttributedString) {
         guard !glyphNames.isEmpty else { return }
         let plain = String(attributed.characters)
-        for mention in GlyphMentions.mentions(in: plain) where glyphNames.contains(mention.name) {
-            var master: FontMaster?
-            if let written = mention.master {
+        for run in GlyphMentions.runs(in: plain) {
+            var masterID: String?
+            if let written = run.master {
                 guard let found = masters.first(where: { GlyphMentions.master(written.name, matches: $0.name) }) else { continue }
-                master = found
+                masterID = found.id
             }
-            // Not inside a link: an address or reference keeps its own.
-            guard let url = Self.url(for: MentionedGlyph(name: mention.name, master: master)),
-                  let range = Self.range(mention.range, of: plain, in: attributed),
-                  !attributed[range].runs.contains(where: { $0.link != nil }) else { continue }
-            attributed[range].link = url
-            if let written = mention.master, let range = Self.range(written.range, of: plain, in: attributed) {
-                attributed[range].foregroundColor = Style.secondaryText
+            let mentions = run.mentions.filter { glyphNames.contains($0.name) }
+            guard !mentions.isEmpty else { continue }
+            let names = mentions.map(\.name)
+            for mention in mentions {
+                link(mention.range, of: plain, in: &attributed, to: .glyph(mention.name, master: masterID, run: names))
+            }
+            if let written = run.master {
+                link(written.range, of: plain, in: &attributed, to: .run(names, master: masterID))
             }
         }
     }
 
-    /// `glyphs-issue-glyph:/a`, with `?master=<id>` for a glyph in a master.
-    private static func url(for glyph: MentionedGlyph) -> URL? {
-        var components = URLComponents()
-        components.scheme = glyphScheme
-        components.path = "/" + glyph.name
-        if let master = glyph.master {
-            components.queryItems = [URLQueryItem(name: "master", value: master.id)]
+    /// Turns `tag:wip` and `color:red` into links to their glyphs, where
+    /// the font has any. In code they stay as written.
+    private func linkCollections(in attributed: inout AttributedString) {
+        let plain = String(attributed.characters)
+        for mention in GlyphCollection.mentions(in: plain) {
+            guard let found = collectionInFont(mention.collection) else { continue }
+            link(mention.range, of: plain, in: &attributed, to: .collection(found), skippingCode: true)
         }
-        return components.url
     }
 
-    /// The glyph a link made by `url(for:)` opens.
-    private func glyph(at url: URL) -> MentionedGlyph? {
-        let name = String(url.path.drop { $0 == "/" })
-        guard !name.isEmpty else { return nil }
-        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "master" }?.value
-        return MentionedGlyph(name: name, master: id.flatMap { id in masters.first { $0.id == id } })
+    /// Links a range of `plain`, the text of `attributed`, unless it is in
+    /// a link already: an address or reference keeps its own.
+    private func link(_ range: NSRange, of plain: String, in attributed: inout AttributedString, to link: GlyphLink, skippingCode: Bool = false) {
+        guard let url = link.url, let range = Self.range(range, of: plain, in: attributed) else { return }
+        let runs = attributed[range].runs
+        if runs.contains(where: { $0.link != nil }) { return }
+        if skippingCode, runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true }) { return }
+        attributed[range].link = url
     }
 
     /// Where a range of `plain`, the text of `attributed`, is in `attributed`.

@@ -98,12 +98,52 @@ enum GlyphsContext {
         return id.flatMap { glyph.layer(forId: $0) }
     }
 
+    // MARK: Tags and colors
+
+    /// Every tag the font's glyphs have.
+    static func tags(in font: GSFont) -> [String] {
+        let tags: [String]? = font.allTags
+        return (tags ?? []).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// The names of the glyphs in `collection`, in the font's order.
+    static func glyphNames(in collection: GlyphCollection, of font: GSFont) -> [String] {
+        font.glyphs.compactMap { glyph in
+            guard let name = glyph.name, contains(collection, glyph) else { return nil }
+            return name
+        }
+    }
+
+    /// The color a glyph with the label shows in, if one has it.
+    static func color(of label: GlyphCollection.LabelColor, in font: GSFont) -> NSColor? {
+        font.glyphs.lazy.first { labelIndex(of: $0) == label.rawValue }?.color
+    }
+
+    private static func contains(_ collection: GlyphCollection, _ glyph: GSGlyph) -> Bool {
+        switch collection {
+        case .tag(let tag):
+            let tags: NSOrderedSet? = glyph.tags
+            return tags?.array.contains { ($0 as? String).map { GlyphCollection.tag(tag, matches: $0) } == true } == true
+        case .color(let label):
+            return labelIndex(of: glyph) == label.rawValue
+        case .customColor:
+            return labelIndex(of: glyph) == nil && glyph.color != nil
+        }
+    }
+
+    /// The glyph's color label (GSLabelColor), nil without one.
+    private static func labelIndex(of glyph: GSGlyph) -> Int? {
+        let index = Int(glyph.colorIndex.rawValue)
+        return GlyphCollection.LabelColor(rawValue: index) != nil ? index : nil
+    }
+
     // MARK: Actions
 
     /// Opens the glyphs in a new Edit tab, each in its master or else the
-    /// current one, and brings the font window forward.
+    /// current one, and brings the font window forward. Each glyph shows
+    /// once, unless `keepingRepeats` (a run written as a string, `/n/o/n`).
     @discardableResult
-    static func openTab(with glyphs: [MentionedGlyph]) -> Bool {
+    static func openTab(with glyphs: [MentionedGlyph], keepingRepeats: Bool = false) -> Bool {
         let document = currentDocument()
         guard let font = font(of: document), let wc = windowController(of: document) else {
             NSSound.beep()
@@ -113,7 +153,7 @@ enum GlyphsContext {
         var seen = Set<String>()
         let layers = glyphs.compactMap { glyph -> GSLayer? in
             let masterID = glyph.master?.id ?? current
-            guard seen.insert((masterID ?? "") + "/" + glyph.name).inserted else { return nil }
+            guard keepingRepeats || seen.insert((masterID ?? "") + "/" + glyph.name).inserted else { return nil }
             return layer(of: glyph.name, in: font, masterID: masterID)
         }
         guard !layers.isEmpty else {
