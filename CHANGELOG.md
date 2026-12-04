@@ -30,6 +30,15 @@ them, not how.
   and the cursor then follows it, so you can keep typing. No space is
   added after it.
 
+### Fixed
+
+- **Changes made on GitHub show when you come back.** Switching back to
+  Glyphs syncs the panel at once, so a task you checked off on GitHub no
+  longer shows unchecked for minutes while the panel says “Synced just
+  now”.
+- **Checked boxes stay checked.** A task checked off in the panel while
+  it was syncing no longer flips back until the next sync.
+
 ## [0.1.2] — 2026-11-02
 
 Check/uncheck tasks by clicking their box directly.

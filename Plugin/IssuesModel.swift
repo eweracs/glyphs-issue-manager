@@ -247,6 +247,7 @@ final class IssuesModel: ObservableObject {
     private var gitRepository: GitRepository?
     private var contextTimer: Timer?
     private var refreshTimer: Timer?
+    private var activationObserver: NSObjectProtocol?
     private var reloadTask: Task<Void, Never>?
     private var seen: [String: Date] = [:]
     private var baseline: Date?
@@ -272,6 +273,17 @@ final class IssuesModel: ObservableObject {
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.reload() }
         }
+        // What the user changed on GitHub meanwhile (a task checked off in
+        // the browser, say) shows as soon as Glyphs is back in front,
+        // however recent the last sync. Unchanged responses come back as
+        // 304s, which cost no rate limit.
+        if activationObserver == nil {
+            activationObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.reload() }
+            }
+        }
     }
 
     /// Called when the panel is closed.
@@ -280,6 +292,10 @@ final class IssuesModel: ObservableObject {
         contextTimer = nil
         refreshTimer?.invalidate()
         refreshTimer = nil
+        if let activationObserver {
+            NotificationCenter.default.removeObserver(activationObserver)
+            self.activationObserver = nil
+        }
     }
 
     /// Called when the panel becomes key: refresh if the data is getting old.
@@ -421,7 +437,9 @@ final class IssuesModel: ObservableObject {
             do {
                 let loaded = try await self.client.issues(for: repo)
                 guard !Task.isCancelled, repo == self.repo else { return }
-                self.issues = loaded
+                // A box checked here while the list was on its way is in
+                // the issue GitHub sent back for it, not yet in the list.
+                self.issues = GitHubIssue.merging(loaded, keepingNewerFrom: self.issues)
                 self.lastSync = Date()
                 self.refreshError = nil
                 self.phase = .ready

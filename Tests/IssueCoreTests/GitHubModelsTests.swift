@@ -37,6 +37,25 @@ final class GitHubModelsTests: XCTestCase {
         XCTAssertFalse(issues[1].isOpen)
     }
 
+    func testMergingKeepsIssuesKnownInANewerState() {
+        let url = URL(string: "https://github.com/acme-type/halden-sans/issues/1")!
+        let earlier = Date(timeIntervalSince1970: 1_000)
+        let later = Date(timeIntervalSince1970: 2_000)
+        func issue(_ number: Int, _ body: String, _ updatedAt: Date) -> GitHubIssue {
+            GitHubIssue(id: number, number: number, title: "#\(number)", body: body, updatedAt: updatedAt, htmlURL: url)
+        }
+        // #1 was checked off here after the list was requested; #2 changed
+        // on GitHub; #3 is new; #4 is gone from the list.
+        let current = [issue(1, "- [x] a", later), issue(2, "old", earlier), issue(4, "gone", earlier)]
+        let loaded = [issue(3, "new", later), issue(2, "new", later), issue(1, "- [ ] a", earlier)]
+
+        let merged = GitHubIssue.merging(loaded, keepingNewerFrom: current)
+
+        XCTAssertEqual(merged.map(\.number), [3, 2, 1], "the list's order and issues")
+        XCTAssertEqual(merged.map(\.body), ["new", "new", "- [x] a"])
+        XCTAssertEqual(GitHubIssue.merging(loaded, keepingNewerFrom: []), loaded)
+    }
+
     func testNextPageLink() {
         let header = #"<https://api.github.com/repositories/1/issues?page=2&per_page=100>; rel="next", <https://api.github.com/repositories/1/issues?page=5&per_page=100>; rel="last""#
         XCTAssertEqual(

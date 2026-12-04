@@ -150,6 +150,19 @@ public struct GitHubIssue: Decodable, Hashable, Identifiable {
         self.htmlURL = htmlURL
         self.isPullRequest = isPullRequest
     }
+
+    /// A freshly loaded list in place of `current`, except for issues
+    /// `current` has in a newer state: ones fetched on their own or sent
+    /// back by a change made after the list was requested, which the list
+    /// would otherwise turn back.
+    public static func merging(_ loaded: [GitHubIssue], keepingNewerFrom current: [GitHubIssue]) -> [GitHubIssue] {
+        guard !current.isEmpty else { return loaded }
+        let known = Dictionary(current.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
+        return loaded.map { issue in
+            guard let kept = known[issue.number], kept.updatedAt > issue.updatedAt else { return issue }
+            return kept
+        }
+    }
 }
 
 public struct GitHubComment: Decodable, Hashable, Identifiable {
