@@ -179,18 +179,19 @@ private struct ActivityCommentRow: View {
             ComposerEditor(
                 text: text, placeholder: "Comment", minHeight: 60, maxHeight: 280,
                 isFocused: model.focusBinding(for: .editComment),
-                suggest: { model.suggestions(for: $0, issue: issue.number) }
+                suggest: { model.suggestions(for: $0, issue: issue.number) },
+                target: .edit(id)
             ) {
                 model.attach($0, to: .edit(id))
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    GlyphInsertButton(model: model, text: text, focusable: false)
+                    GlyphInsertButton(model: model, target: .edit(id), focusable: false)
                     Spacer(minLength: 4)
                     editButtons
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    GlyphInsertButton(model: model, text: text, focusable: false)
+                    GlyphInsertButton(model: model, target: .edit(id), focusable: false)
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
                         editButtons

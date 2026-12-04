@@ -83,6 +83,56 @@ public enum GlyphMentions {
         }
     }
 
+    /// What to put in place of `range` (UTF-16) in `text` to mention
+    /// `names` (`/a/b`), in `master` as written after `@` (`@Bold/a/b`) if
+    /// one is given. Where the caret is already in a run of that master
+    /// (`@Bold/a|`, `@Bold/|`), the run goes on (`/b`) without naming it
+    /// again. Otherwise a space comes first unless the text starts or a
+    /// space is there. No space follows, unless the text after would run
+    /// into the last name (or, outside a run, join the mention).
+    public static func insertion(of names: [String], master: String?, replacing range: NSRange, in text: String) -> String {
+        guard !names.isEmpty else { return "" }
+        let mention = names.map { "/" + $0 }.joined()
+        let ns = text as NSString
+        let location = range.location
+        // The text as it will be around the insertion, the selection gone.
+        let remaining = ns.replacingCharacters(in: range, with: "") as NSString
+        func scalar(at index: Int) -> Unicode.Scalar? {
+            guard index >= 0, index < remaining.length else { return nil }
+            return Unicode.Scalar(remaining.character(at: index))
+        }
+        /// Whether `insertion` at the caret would put its first glyph, whose
+        /// `/` is at `slash`, in `master`.
+        func joinsRun(_ insertion: String, slash: Int) -> Bool {
+            guard let master else { return false }
+            let joined = remaining.replacingCharacters(in: NSRange(location: location, length: 0), with: insertion + " ")
+            return mentions(in: joined).contains {
+                $0.range.location == slash && $0.master.map { Self.master($0.name, matches: master) } == true
+            }
+        }
+
+        let previous = scalar(at: location - 1)
+        // Whether what follows would lengthen the last name: letters or
+        // digits, not just sentence punctuation (“/a.”).
+        var runsOn = false
+        var index = location
+        while let next = scalar(at: index), isNameCharacter(next) {
+            if next != ".", next != "-" { runsOn = true; break }
+            index += 1
+        }
+        // `@Bold/|`, as a master's suggestion leaves it: the slash is there.
+        if previous == "/", joinsRun(String(mention.dropFirst()), slash: location - 1) {
+            return String(mention.dropFirst()) + (runsOn ? " " : "")
+        }
+        // Not after a sentence's full stop, `@Bold/a.|`, though it would join.
+        let inRun = previous != "." && previous != "-" && joinsRun(mention, slash: location)
+        var before = ""
+        if !inRun, let previous, !CharacterSet.whitespacesAndNewlines.contains(previous) { before = " " }
+        let after = runsOn || (!inRun && scalar(at: location) == "/") ? " " : ""
+        let prefix = inRun ? "" : master.map { "@" + $0 } ?? ""
+        return before + prefix + mention + after
+    }
+
     /// Whether a master written after `@` names the master `name`: the same
     /// letters and digits in any case, so `@Bold-Italic`, `@BoldItalic`
     /// and `@bold_italic` all name “Bold Italic”.

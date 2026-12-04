@@ -30,6 +30,40 @@ final class GlyphMentionsTests: XCTestCase {
         XCTAssertEqual(GlyphMentions.names(in: "a lone / slash, /123 and /.notdef"), [])
     }
 
+    /// The insertion at the caret, marked `|` in `text`.
+    private func insert(_ names: [String], master: String? = nil, at text: String) -> String {
+        let location = (text as NSString).range(of: "|").location
+        let plain = text.replacingOccurrences(of: "|", with: "")
+        let insertion = GlyphMentions.insertion(of: names, master: master, replacing: NSRange(location: location, length: 0), in: plain)
+        return (plain as NSString).replacingCharacters(in: NSRange(location: location, length: 0), with: insertion + "|")
+    }
+
+    func testInsertionHasNoSpaceAfter() {
+        XCTAssertEqual(insert(["a"], at: "|"), "/a|")
+        XCTAssertEqual(insert(["a"], at: "see |"), "see /a|")
+        XCTAssertEqual(insert(["a", "b"], at: "see|"), "see /a/b|")
+        XCTAssertEqual(insert(["a"], at: "see | here"), "see /a| here")
+        XCTAssertEqual(insert(["a"], at: "see |here"), "see /a |here", "kept apart from a word")
+        XCTAssertEqual(insert(["a"], at: "see |."), "see /a|.")
+        XCTAssertEqual(insert(["a"], at: "see |.ss01"), "see /a |.ss01")
+    }
+
+    func testInsertionInMaster() {
+        XCTAssertEqual(insert(["a"], master: "Bold", at: "|"), "@Bold/a|")
+        XCTAssertEqual(insert(["a"], master: "Bold", at: "see|"), "see @Bold/a|")
+        XCTAssertEqual(insert(["b"], master: "Bold", at: "@Bold/a|"), "@Bold/a/b|", "the run goes on")
+        XCTAssertEqual(insert(["b"], master: "Bold", at: "@bold/a| and more"), "@bold/a/b| and more")
+        XCTAssertEqual(insert(["b"], master: "Bold-Italic", at: "@BoldItalic/a|"), "@BoldItalic/a/b|")
+        XCTAssertEqual(insert(["c"], master: "Bold", at: "@Bold/a|/b"), "@Bold/a/c|/b")
+        XCTAssertEqual(insert(["b"], master: "Bold", at: "@Bold/|"), "@Bold/b|", "after a master's suggestion")
+        XCTAssertEqual(insert(["b"], master: "Bold", at: "@Regular/a|"), "@Regular/a @Bold/b|")
+        XCTAssertEqual(insert(["b"], master: "Bold", at: "/a|"), "/a @Bold/b|")
+        XCTAssertEqual(insert(["b"], master: "Bold", at: "@Bold/a |"), "@Bold/a @Bold/b|", "a space ends the run")
+        XCTAssertEqual(insert(["b"], master: "Bold", at: "@Bold/a.|"), "@Bold/a. @Bold/b|")
+        XCTAssertEqual(insert(["b"], master: "Bold", at: "|/a"), "@Bold/b |/a", "doesn't take in what follows")
+        XCTAssertEqual(insert(["b"], at: "@Bold/a|"), "@Bold/a /b|", "a plain glyph leaves the run")
+    }
+
     func testMasters() {
         let found = GlyphMentions.mentions(in: "@Bold/a/b.ss01 and @Regular/a, plain /c.")
         XCTAssertEqual(found.map(\.name), ["a", "b.ss01", "a", "c"])

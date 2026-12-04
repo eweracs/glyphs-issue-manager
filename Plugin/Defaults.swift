@@ -15,6 +15,12 @@ enum Defaults {
         set { store.set(newValue, forKey: prefix + "currentGlyphOnly") }
     }
 
+    /// The glyph button mentions the glyph in the current master, `@Bold/a`.
+    static var mentionsLayer: Bool {
+        get { store.bool(forKey: prefix + "mentionsLayer") }
+        set { store.set(newValue, forKey: prefix + "mentionsLayer") }
+    }
+
     /// The activity thread shows events as well as comments.
     static var activityShowsEvents: Bool {
         get { store.object(forKey: prefix + "activityShowsEvents") as? Bool ?? true }

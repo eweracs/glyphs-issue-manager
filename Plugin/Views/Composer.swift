@@ -12,6 +12,8 @@ struct ComposerEditor: View {
     var isFocused: Binding<Bool>?
     /// Suggestions for `@people`, `#issues` and `/glyphs` (CompletionQuery).
     var suggest: ((CompletionQuery) -> [Suggestion])?
+    /// The draft it edits, so the glyph button can find its caret.
+    var target: IssuesModel.DraftTarget?
     var onImage: ((ImageAttachment) -> String?)?
     @State private var focused = false
 
@@ -25,7 +27,7 @@ struct ComposerEditor: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundColor(.clear)
                 .accessibilityHidden(true)
-            ComposerTextView(text: $text, onImage: onImage, suggest: suggest, wantsFocus: isFocused?.wrappedValue ?? false) { value in
+            ComposerTextView(text: $text, onImage: onImage, suggest: suggest, target: target, wantsFocus: isFocused?.wrappedValue ?? false) { value in
                 focused = value
                 if let isFocused, isFocused.wrappedValue != value { isFocused.wrappedValue = value }
             }
@@ -49,11 +51,13 @@ struct ComposerEditor: View {
     }
 }
 
-/// “/a” — adds the selected glyphs' names to a text. With several selected
-/// it reads “/(selection)” and adds them all, “/Aring/Aacute/Abreve”.
+/// “/a” — puts the selected glyphs' names in a draft at its caret. With
+/// several selected it reads “/(selection)” and adds them all,
+/// “/Aring/Aacute/Abreve”. Its Layer checkbox has them named in the
+/// current master, “@Bold/a”.
 struct GlyphInsertButton: View {
     @ObservedObject var model: IssuesModel
-    @Binding var text: String
+    let target: IssuesModel.DraftTarget
     /// Whether Tab reaches it: the one under the comment box or the new
     /// issue's description, not the one in a comment being edited.
     var focusable = true
@@ -61,45 +65,67 @@ struct GlyphInsertButton: View {
     var body: some View {
         let glyphs = model.selectedGlyphs
         if let first = glyphs.first {
-            Button {
-                text = model.appendingSelectedGlyphs(to: text)
-            } label: {
-                HStack(spacing: 4) {
-                    GlyphBoxIcon(size: 12)
-                    Group {
-                        if glyphs.count == 1 {
-                            Text("/" + first)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .frame(maxWidth: 96)
-                        } else {
-                            Text("/") + Text("(selection)").foregroundColor(Style.mutedText.opacity(0.5))
-                        }
-                    }
-                    .font(.system(size: 11, design: .monospaced))
+            HStack(spacing: 8) {
+                button(glyphs, first: first)
+                if let written = model.currentMaster?.written {
+                    Toggle("Layer", isOn: $model.mentionsLayer)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                        .font(.system(size: 11))
+                        .foregroundColor(Style.mutedText)
+                        .fixedSize()
+                        .help("Mention it in the current master, @\(written)/\(first)")
                 }
-                .foregroundColor(Style.mutedText)
-                .padding(.horizontal, 7)
-                .frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Style.chip))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Style.chipRing, lineWidth: 0.5))
-                .contentShape(Rectangle())
-                .keyboardFocusRing(model.focusedField == .insertGlyphs && focusable, cornerRadius: 6)
             }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .help(help(for: glyphs))
-            .accessibilityLabel(glyphs.count == 1 ? "Mention /\(first)" : "Mention the \(glyphs.count) selected glyphs")
         }
     }
 
+    private func button(_ glyphs: [String], first: String) -> some View {
+        Button {
+            model.insertSelectedGlyphs(into: target, focusing: true)
+        } label: {
+            HStack(spacing: 4) {
+                GlyphBoxIcon(size: 12)
+                Group {
+                    if glyphs.count == 1 {
+                        Text("/" + first)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: 96)
+                    } else {
+                        Text("/") + Text("(selection)").foregroundColor(Style.mutedText.opacity(0.5))
+                    }
+                }
+                .font(.system(size: 11, design: .monospaced))
+            }
+            .foregroundColor(Style.mutedText)
+            .padding(.horizontal, 7)
+            .frame(height: 24)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Style.chip))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Style.chipRing, lineWidth: 0.5))
+            .contentShape(Rectangle())
+            .keyboardFocusRing(model.focusedField == .insertGlyphs && focusable, cornerRadius: 6)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help(help(for: glyphs))
+        .accessibilityLabel(glyphs.count == 1 ? "Mention /\(first)" : "Mention the \(glyphs.count) selected glyphs")
+    }
+
+    /// The master the glyphs go in, “@Bold”, with the Layer checkbox on.
+    private var masterPrefix: String {
+        guard model.mentionsLayer, let written = model.currentMaster?.written else { return "" }
+        return "@" + written
+    }
+
     private func help(for glyphs: [String]) -> String {
-        if glyphs.count == 1 { return "Mention the current glyph, /\(glyphs[0])" }
+        let master = masterPrefix.isEmpty ? "" : " in \(model.currentMaster?.name ?? "")"
+        if glyphs.count == 1 { return "Mention the current glyph\(master), \(masterPrefix)/\(glyphs[0])" }
         // A long selection is named only in part.
         let shown = 12
-        let names = IssuesModel.slashed(Array(glyphs.prefix(shown)))
+        let names = masterPrefix + IssuesModel.slashed(Array(glyphs.prefix(shown)))
         let more = glyphs.count > shown ? " and \(glyphs.count - shown) more" : ""
-        return "Mention the \(glyphs.count) selected glyphs, \(names)\(more)"
+        return "Mention the \(glyphs.count) selected glyphs\(master), \(names)\(more)"
     }
 }
 
@@ -116,7 +142,8 @@ struct CommentBar: View {
             ComposerEditor(
                 text: draft, placeholder: "Leave a comment", minHeight: 34, maxHeight: 150,
                 isFocused: model.focusBinding(for: .comment),
-                suggest: { model.suggestions(for: $0, issue: issue.number) }
+                suggest: { model.suggestions(for: $0, issue: issue.number) },
+                target: .comment(issue.number)
             ) {
                 model.attach($0, to: .comment(issue.number))
             }
@@ -128,12 +155,12 @@ struct CommentBar: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     IssueStateButton(issue: issue, model: model, postingDraft: true)
-                    GlyphInsertButton(model: model, text: draft)
+                    GlyphInsertButton(model: model, target: .comment(issue.number))
                     Spacer(minLength: 4)
                     CommentButton(issue: issue, model: model)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    GlyphInsertButton(model: model, text: draft)
+                    GlyphInsertButton(model: model, target: .comment(issue.number))
                     HStack(spacing: 6) {
                         IssueStateButton(issue: issue, model: model, postingDraft: true)
                         Spacer(minLength: 4)
@@ -160,13 +187,14 @@ struct CommentBox: View {
             ComposerEditor(
                 text: draft, placeholder: "Leave a comment", minHeight: 72, maxHeight: 240,
                 isFocused: model.focusBinding(for: .comment),
-                suggest: { model.suggestions(for: $0, issue: issue.number) }
+                suggest: { model.suggestions(for: $0, issue: issue.number) },
+                target: .comment(issue.number)
             ) {
                 model.attach($0, to: .comment(issue.number))
             }
             .disabled(!model.canChangeIssues)
             HStack(spacing: 8) {
-                GlyphInsertButton(model: model, text: draft)
+                GlyphInsertButton(model: model, target: .comment(issue.number))
                 Spacer(minLength: 4)
                 if model.hasDraft(for: issue) {
                     Button(issue.isOpen ? "Close with comment" : "Reopen with comment") {
@@ -287,18 +315,19 @@ struct IssueBodyEditor: View {
                 minHeight: compact ? 120 : 150,
                 maxHeight: compact ? 320 : 420,
                 isFocused: model.focusBinding(for: .issueBody),
-                suggest: { model.suggestions(for: $0, issue: issue.number) }
+                suggest: { model.suggestions(for: $0, issue: issue.number) },
+                target: .issueEdit(issue.number)
             ) {
                 model.attach($0, to: .issueEdit(issue.number))
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    GlyphInsertButton(model: model, text: text, focusable: false)
+                    GlyphInsertButton(model: model, target: .issueEdit(issue.number), focusable: false)
                     Spacer(minLength: 4)
                     buttons
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    GlyphInsertButton(model: model, text: text, focusable: false)
+                    GlyphInsertButton(model: model, target: .issueEdit(issue.number), focusable: false)
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
                         buttons
@@ -390,11 +419,12 @@ struct NewIssueView: View {
                             minHeight: compact ? 150 : 180,
                             maxHeight: compact ? 320 : 420,
                             isFocused: model.focusBinding(for: .newIssueBody),
-                            suggest: { model.suggestions(for: $0, issue: nil) }
+                            suggest: { model.suggestions(for: $0, issue: nil) },
+                            target: .newIssue
                         ) {
                             model.attach($0, to: .newIssue)
                         }
-                        GlyphInsertButton(model: model, text: $model.newIssueBody)
+                        GlyphInsertButton(model: model, target: .newIssue)
                     }
 
                     if !model.allLabels.isEmpty {

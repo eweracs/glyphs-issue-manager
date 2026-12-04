@@ -189,6 +189,10 @@ final class IssuesModel: ObservableObject {
     @Published var currentGlyphOnly = Defaults.currentGlyphOnly {
         didSet { Defaults.currentGlyphOnly = currentGlyphOnly }
     }
+    /// The glyph button names the current master too: `@Bold/a`.
+    @Published var mentionsLayer = Defaults.mentionsLayer {
+        didSet { Defaults.mentionsLayer = mentionsLayer }
+    }
     @Published var selectedLabels: Set<String> = []
     @Published var assigneeFilter: AssigneeFilter = .anyone
     @Published var milestoneFilter: MilestoneFilter = .any
@@ -855,11 +859,26 @@ final class IssuesModel: ObservableObject {
         }
     }
 
-    /// Adds the selected glyphs, “/Aring/Aacute/Abreve ”, to the end of a text.
-    func appendingSelectedGlyphs(to text: String) -> String {
-        guard !selectedGlyphs.isEmpty else { return text }
-        let separator = text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "" : " "
-        return text + separator + Self.slashed(selectedGlyphs) + " "
+    /// Puts the selected glyphs' names in the draft at its caret, which
+    /// then follows them, in the current master (`@Bold/a`) when
+    /// `mentionsLayer` is on; with `focusing`, the draft takes the
+    /// keyboard. A draft not on screen gets them at its end.
+    func insertSelectedGlyphs(into target: DraftTarget, focusing: Bool) {
+        guard !selectedGlyphs.isEmpty else { return }
+        let master = mentionsLayer ? currentMaster?.written : nil
+        if let textView = ComposerTextView.textView(for: target) {
+            textView.insertMention(of: selectedGlyphs, master: master, focusing: focusing)
+        } else {
+            let text = text(of: target)
+            let end = NSRange(location: (text as NSString).length, length: 0)
+            setText(text + GlyphMentions.insertion(of: selectedGlyphs, master: master, replacing: end, in: text), of: target)
+        }
+    }
+
+    /// The master shown in Glyphs, which the glyph button names with
+    /// `mentionsLayer`.
+    var currentMaster: FontMaster? {
+        masters.first { $0.id == masterID }
     }
 
     static func slashed(_ names: [String]) -> String {
@@ -1131,9 +1150,9 @@ final class IssuesModel: ObservableObject {
             if !isRefreshing { reload() }
         case .insertGlyphs:
             if isComposingIssue {
-                newIssueBody = appendingSelectedGlyphs(to: newIssueBody)
+                insertSelectedGlyphs(into: .newIssue, focusing: false)
             } else if let number = selectedIssueNumber {
-                commentDrafts[number] = appendingSelectedGlyphs(to: commentDrafts[number] ?? "")
+                insertSelectedGlyphs(into: .comment(number), focusing: false)
             }
         case .postComment:
             if let issue = selectedIssue { postComment(on: issue) }
@@ -1701,14 +1720,17 @@ final class IssuesModel: ObservableObject {
     private func replace(_ old: String, with new: String, in target: DraftTarget) -> Bool {
         let text = text(of: target)
         guard let range = text.range(of: old) else { return false }
-        let replaced = text.replacingCharacters(in: range, with: new)
-        switch target {
-        case .comment(let number): commentDrafts[number] = replaced
-        case .newIssue: newIssueBody = replaced
-        case .edit: editingComment?.text = replaced
-        case .issueEdit: editingIssue?.body = replaced
-        }
+        setText(text.replacingCharacters(in: range, with: new), of: target)
         return true
+    }
+
+    private func setText(_ text: String, of target: DraftTarget) {
+        switch target {
+        case .comment(let number): commentDrafts[number] = text
+        case .newIssue: newIssueBody = text
+        case .edit: editingComment?.text = text
+        case .issueEdit: editingIssue?.body = text
+        }
     }
 
     private func report(_ message: String, for target: DraftTarget) {

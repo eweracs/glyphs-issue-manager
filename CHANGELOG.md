@@ -9,6 +9,13 @@ them, not how.
 
 ## [Unreleased]
 
+### Added
+
+- **Mention the current glyph in its master.** With the Layer checkbox
+  beside the glyph button, the button writes `@Bold/a`, in the master
+  you’re editing. If the cursor is already in that master’s glyphs
+  (`@Bold/a`), it just adds the next one: `@Bold/a/b`.
+
 ### Changed
 
 - **Glyphs mentioned in comments count.** A glyph written as `/a` in a
@@ -18,6 +25,10 @@ them, not how.
 - **Mentioned glyphs in one row.** At the top of an issue, glyphs that
   don’t fit in one row scroll sideways; arrows at the edges page through
   them.
+- **The glyph button types at the cursor.** The current glyph’s `/name`
+  now goes in where the cursor is, rather than at the end of the text,
+  and the cursor then follows it, so you can keep typing. No space is
+  added after it.
 
 ## [0.1.2] — 2026-11-02
 

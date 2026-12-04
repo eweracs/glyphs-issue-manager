@@ -10,9 +10,24 @@ struct ComposerTextView: NSViewRepresentable {
     var onImage: ((ImageAttachment) -> String?)?
     /// Suggestions for what is typed after `@`, `#` or `/`.
     var suggest: ((CompletionQuery) -> [Suggestion])?
+    /// The draft it edits, under which `textView(for:)` finds it.
+    var target: IssuesModel.DraftTarget?
     /// Takes focus when this turns true (Tab, Return, ⌘N).
     var wantsFocus = false
     var onFocusChange: (Bool) -> Void
+
+    private final class WeakTextView {
+        weak var view: ImageAcceptingTextView?
+        init(_ view: ImageAcceptingTextView) { self.view = view }
+    }
+
+    @MainActor private static var textViews: [IssuesModel.DraftTarget: WeakTextView] = [:]
+
+    /// The text view on screen that edits `target`, if there is one.
+    @MainActor static func textView(for target: IssuesModel.DraftTarget) -> ImageAcceptingTextView? {
+        guard let view = textViews[target]?.view, view.window != nil else { return nil }
+        return view
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text)
@@ -55,6 +70,10 @@ struct ComposerTextView: NSViewRepresentable {
         textView.onImage = onImage
         textView.suggest = suggest
         textView.onFocusChange = onFocusChange
+        if let target, Self.textViews[target]?.view !== textView {
+            Self.textViews = Self.textViews.filter { $0.value.view != nil }
+            Self.textViews[target] = WeakTextView(textView)
+        }
         textView.isEditable = context.environment.isEnabled
         if textView.string != text {
             context.coordinator.isApplying = true
@@ -219,6 +238,24 @@ final class ImageAcceptingTextView: NSTextView {
         closedAt = query.range.location
         hideSuggestions()
         insertText(insertion, replacementRange: query.range)
+    }
+
+    /// Puts a mention of glyphs (“/a”, “/A/B”), in `master` if one is
+    /// given (“@Bold/a”), in place of the selection, as one undoable edit;
+    /// the caret follows it (GlyphMentions.insertion).
+    func insertMention(of names: [String], master: String?, focusing: Bool) {
+        guard isEditable else { return }
+        if focusing, let window, window.firstResponder !== self { window.makeFirstResponder(self) }
+        let range = selectedRange()
+        let insertion = GlyphMentions.insertion(of: names, master: master, replacing: range, in: string)
+        guard !insertion.isEmpty else { return }
+        // No suggestions for the name just put in, if the caret ends up at its end.
+        let lastSlash = (insertion as NSString).range(of: "/", options: .backwards).location
+        closedAt = lastSlash == NSNotFound ? nil : range.location + lastSlash
+        breakUndoCoalescing()
+        insertText(insertion, replacementRange: range)
+        breakUndoCoalescing()
+        scrollRangeToVisible(selectedRange())
     }
 
     private func hideSuggestions() {
