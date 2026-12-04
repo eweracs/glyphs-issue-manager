@@ -9,21 +9,20 @@ them, not how.
 
 ## [Unreleased]
 
-### Added
+## [0.2.0] — 2026-12-04
 
-- **Mention the current glyph in its master.** With the Layer checkbox
-  beside the glyph button, the button writes `@Bold/a`, in the master
-  you’re editing. If the cursor is already in that master’s glyphs
-  (`@Bold/a`), it just adds the next one: `@Bold/a/b`.
-- **Open a run as a string.** Click `@Bold` in `@Bold/a/b/c` to open
-  `abc` in Bold in one Edit tab, repeats included (`@Bold/H/H/o/H/H`).
-  ⌥-click any glyph of a run, with or without a master, to do the same.
-- **Glyphs by tag or color.** Write `tag:wip` for the glyphs tagged
-  “wip”, `color:red` (or `colour:red`) for those with the red color
-  label. Click one to open its glyphs; the issue shows them with its
-  mentioned glyphs. `tag:` and `color:` suggest the font’s tags and
-  colors as you type. They don’t count for the current glyph filter or
-  `/name` search.
+Open a master’s glyphs as one string, and reach glyphs by tag or
+color. Changes made on GitHub show as soon as you switch back to
+Glyphs.
+
+### Fixed
+
+- **Changes made on GitHub show when you come back.** Switching back to
+  Glyphs syncs the panel at once, so a task you checked off on GitHub no
+  longer shows unchecked for minutes while the panel says “Synced just
+  now”.
+- **Checked boxes stay checked.** A task checked off in the panel while
+  it was syncing no longer flips back until the next sync.
 
 ### Changed
 
@@ -39,14 +38,21 @@ them, not how.
   and the cursor then follows it, so you can keep typing. No space is
   added after it.
 
-### Fixed
+### Added
 
-- **Changes made on GitHub show when you come back.** Switching back to
-  Glyphs syncs the panel at once, so a task you checked off on GitHub no
-  longer shows unchecked for minutes while the panel says “Synced just
-  now”.
-- **Checked boxes stay checked.** A task checked off in the panel while
-  it was syncing no longer flips back until the next sync.
+- **Mention the current glyph in its master.** With the Layer checkbox
+  beside the glyph button, the button writes `@Bold/a`, in the master
+  you’re editing. If the cursor is already in that master’s glyphs
+  (`@Bold/a`), it just adds the next one: `@Bold/a/b`.
+- **Open a run as a string.** Click `@Bold` in `@Bold/a/b/c` to open
+  `abc` in Bold in one Edit tab, repeats included (`@Bold/H/H/o/H/H`).
+  ⌥-click any glyph of a run, with or without a master, to do the same.
+- **Glyphs by tag or color.** Write `tag:wip` for the glyphs tagged
+  “wip”, `color:red` (or `colour:red`) for those with the red color
+  label. Click one to open its glyphs; the issue shows them with its
+  mentioned glyphs. `tag:` and `color:` suggest the font’s tags and
+  colors as you type. They don’t count for the current glyph filter or
+  `/name` search.
 
 ## [0.1.2] — 2026-11-02
 
