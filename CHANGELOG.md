@@ -9,6 +9,8 @@ them, not how.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-08
+
 Name many glyphs at once: `/*.subs` stands for every glyph with a
 `.subs` suffix.
 
