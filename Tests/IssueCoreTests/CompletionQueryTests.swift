@@ -31,6 +31,10 @@ final class CompletionQueryTests: XCTestCase {
         XCTAssertEqual(query("/a.ss0"), "/a.ss0")
         XCTAssertNil(query("and/or"), "a word")
         XCTAssertNil(query("https://github.com/acme"), "a path")
+        XCTAssertEqual(query("/*.subs/a"), "/a", "after a pattern in the run")
+        XCTAssertEqual(query("@Bold/*.sc/T"), "/T")
+        XCTAssertNil(query("/*.su"), "a pattern")
+        XCTAssertNil(query("/a*"), "a pattern")
     }
 
     func testGlyphsInAMaster() {

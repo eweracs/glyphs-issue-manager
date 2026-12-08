@@ -9,6 +9,21 @@ them, not how.
 
 ## [Unreleased]
 
+Name many glyphs at once: `/*.subs` stands for every glyph with a
+`.subs` suffix.
+
+### Added
+
+- **Wildcards in glyph names.** `*` stands for any characters:
+  `/*.subs` means every glyph with a `.subs` suffix, `/a*` every glyph
+  whose name starts with `a`, `@Bold/*.sc` the small caps in Bold. The
+  glyphs it matches show among the issue’s mentioned glyphs and count
+  for the current glyph filter and `/name` search, as if each were
+  written out; click the name to open them all. Searching for
+  `/*.subs` finds issues about any of them. With two stars in one
+  paragraph, write `\*` (`/\*.subs`) or use backticks, so GitHub
+  doesn’t read them as italics.
+
 ## [0.2.0] — 2026-12-04
 
 Open a master’s glyphs as one string, and reach glyphs by tag or

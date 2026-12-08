@@ -231,7 +231,7 @@ private struct ActivityCommentRow: View {
     private var glyphNames: Set<String> {
         let candidates = GlyphMentions.mentions(in: comment.body ?? "").map(\.name)
         guard let font = GlyphsContext.font(of: GlyphsContext.currentDocument()) else { return [] }
-        return Set(candidates.filter { GlyphsContext.glyphExists($0, in: font) })
+        return Set(candidates.flatMap { GlyphsContext.glyphNames(named: $0, in: font) })
     }
 }
 

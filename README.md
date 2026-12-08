@@ -17,6 +17,7 @@ The plugin is automatically updated through the plugin manager. Needs macOS 13 o
 - **Knows about glyphs.** Glyph names written in slash notation in an issue's title or body (`/adieresis`, `/T/o`, `/a.ss01`) are automatically detected. Click a glyph chip to open it in a new Edit tab. Only names that exist in the font count.
 - **Reference a master.** `@Bold/a/b` means `a` and `b` in the master Bold. Spaces and other characters in a master's name are written as hyphens (`@Bold-Italic/a` for “Bold Italic”).
   Case doesn't matter. Glyphs after a master the font doesn't have are disregarded.
+- **Wildcards.** `*` in a glyph name stands for any characters: `/*.subs` means every glyph with a `.subs` suffix, `/a*` every glyph whose name starts with `a`, `@Bold/*.sc` the small caps in Bold. The glyphs it matches count as mentioned, as if each were written out; click the name to open them all. Searching for `/*.subs` finds issues about any of them. GitHub reads two stars in one paragraph as italics, so write `\*` there (`/\*.subs`) or put the names in backticks.
 - **Open a run as a string.** Click `@Bold` in `@Bold/a/b/c` to open `abc` in Bold in one Edit tab, repeats included (`@Bold/H/H/o/H/H`). ⌥-click any glyph of a run, with or without a master, to do the same.
 - **Glyphs by tag or color.** `tag:wip` stands for the glyphs tagged “wip”, `color:red` (or `colour:red`) for those with the red color label, `color:custom` for those with a color of their own. Click one to open its glyphs; the issue shows them under **Mentioned glyphs**, as they are in the font now. Tags are written like masters (`tag:needs-review` for “Needs Review”). Colors go by their names in Glyphs (`light-green`, `dark-blue`, `charcoal`…), the names in Glyphs' API (`green`, `cyan`, `violet`…) or their number (`0` to `11`). They don't count for the current glyph filter or `/name` search.
 - **Current glyph filter.** Shows only issues about the glyph you're editing: issues that mention it, one of its variants (`a.ss01` for `a`), or a glyph that uses it as a component (`adieresis` for `a`).
@@ -80,7 +81,7 @@ Sources/IssueCore/   platform-independent, unit-tested with `swift test`
   References.swift      #12, SHAs, @people and addresses in issue text, linked as GitHub does
   CompletionQuery.swift the @person or @master, #issue, /glyph, tag: or color: being typed, for suggestions
   Timeline.swift        timeline entries → activity items, merging, collapsing
-  GlyphMentions.swift   glyph names (and masters, and runs) in issue text; relation to the current glyph
+  GlyphMentions.swift   glyph names (and masters, runs and * patterns) in issue text; relation to the current glyph
   GlyphCollection.swift tag: and color: in issue text; the links glyph mentions open
   MarkdownBlocks.swift  block-level markdown parsing for issue bodies
 Plugin/              the Glyphs plugin (AppKit, SwiftUI, GlyphsCore)

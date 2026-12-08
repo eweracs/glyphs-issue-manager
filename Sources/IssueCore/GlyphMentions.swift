@@ -2,7 +2,9 @@ import Foundation
 
 /// Finds glyph names written in Glyphs' slash notation (`/a`, `/T/o`,
 /// `/adieresis.ss01`) in issue titles and bodies, and the master a run of
-/// them is in when one is named before it (`@Bold/a/b`).
+/// them is in when one is named before it (`@Bold/a/b`). A `*` in a name
+/// stands for any characters (`/*.subs`, `/a*`): a pattern, which names
+/// every glyph it matches.
 ///
 /// The scan is deliberately permissive; callers validate the candidates
 /// against the glyphs and masters that actually exist in the font, which
@@ -11,12 +13,17 @@ public enum GlyphMentions {
 
     /// A glyph name in slash notation.
     public struct Mention: Equatable {
+        /// The name, or a pattern (`*.subs`) with `*` for any characters,
+        /// also where the text escapes it as markdown does (`/\*.subs`).
         public let name: String
         /// `/name`, in UTF-16 units of the text (as NSString counts).
         public let range: NSRange
         /// The master named before the run (`Bold` in `@Bold/a/b`); nil
         /// for a plain `/a`.
         public let master: Master?
+
+        /// Whether the name is a pattern (`*.subs`) rather than a name.
+        public var isPattern: Bool { GlyphMentions.isPattern(name) }
     }
 
     /// A master as written after `@`, and where `@Bold` is.
@@ -38,35 +45,81 @@ public enum GlyphMentions {
         }
 
         var result: [Mention] = []
+        // Whether a `*` earlier on the line opened emphasis that hasn't
+        // closed (`*see /a*`, `**/a**`): stars right after a name then close
+        // it rather than being part of the name.
+        var emphasis = false
         var i = 0
         while i < n {
             var master: Master?
             if scalars[i] == "@", let slash = masterEnd(at: i, in: scalars) {
                 master = Master(name: String(String.UnicodeScalarView(scalars[(i + 1)..<slash])), range: range(i, slash))
                 i = slash
+            } else if scalars[i] == "*" {
+                var end = i
+                while end < n, scalars[end] == "*" { end += 1 }
+                if i == 0 || scalars[i - 1] != "\\" {
+                    let spaceBefore = i == 0 || isWhitespace(scalars[i - 1])
+                    let spaceAfter = end == n || isWhitespace(scalars[end])
+                    if emphasis, !spaceBefore {
+                        emphasis = false
+                    } else if !spaceAfter {
+                        emphasis = true
+                    }
+                }
+                i = end
+                continue
             } else if scalars[i] != "/" {
+                if CharacterSet.newlines.contains(scalars[i]) { emphasis = false }
                 i += 1
                 continue
             } else if blocksMention(before: i, in: scalars) {
                 // Part of a word, path or URL (`and/or`, `https://…`): skip the whole run.
                 i += 1
-                while i < n, isNameCharacter(scalars[i]) || scalars[i] == "/" { i += 1 }
+                while i < n, isNameCharacter(scalars[i]) || scalars[i] == "/" || scalars[i] == "*" { i += 1 }
                 continue
             }
             // A run of one or more `/name` segments.
             while i < n, scalars[i] == "/" {
+                // Name characters and `*`, or `\*` as markdown escapes it.
+                var characters: [(scalar: Unicode.Scalar, escaped: Bool, end: Int)] = []
                 var j = i + 1
-                while j < n, isNameCharacter(scalars[j]) { j += 1 }
-                if j == i + 1 {
+                while j < n {
+                    if isNameCharacter(scalars[j]) || scalars[j] == "*" {
+                        characters.append((scalars[j], false, j + 1))
+                        j += 1
+                    } else if scalars[j] == "\\", j + 1 < n, scalars[j + 1] == "*" {
+                        characters.append(("*", true, j + 2))
+                        j += 2
+                    } else {
+                        break
+                    }
+                }
+                if characters.isEmpty {
                     i = j
                     break
                 }
-                // Sentence punctuation directly after a name: "… see /a."
-                var end = j
-                while end > i + 1, scalars[end - 1] == "." || scalars[end - 1] == "-" { end -= 1 }
-                if end > i + 1, isNameStart(scalars[i + 1]) {
-                    let name = String(String.UnicodeScalarView(scalars[(i + 1)..<end]))
-                    result.append(Mention(name: name, range: range(i, end), master: master))
+                // Sentence punctuation directly after a name ("… see /a."),
+                // and stars that close emphasis ("*see /a*").
+                var count = characters.count
+                while count > 0 {
+                    let last = characters[count - 1]
+                    if last.scalar == "." || last.scalar == "-" {
+                        count -= 1
+                    } else if emphasis, last.scalar == "*", !last.escaped {
+                        count -= 1
+                        if count == 0 || characters[count - 1].scalar != "*" { emphasis = false }
+                    } else {
+                        break
+                    }
+                }
+                let kept = characters[..<count]
+                // A name starts with a letter or `_`, a pattern may start
+                // with `*`; either needs a letter, digit or `_` (not `/*`).
+                if let first = kept.first, first.scalar == "*" || isNameStart(first.scalar),
+                   kept.contains(where: { isNameStart($0.scalar) || ("0"..."9").contains($0.scalar) }) {
+                    let name = String(String.UnicodeScalarView(kept.map(\.scalar)))
+                    result.append(Mention(name: name, range: range(i, kept[kept.count - 1].end), master: master))
                 }
                 i = j
             }
@@ -167,6 +220,35 @@ public enum GlyphMentions {
         return before + prefix + mention + after
     }
 
+    // MARK: - Patterns
+
+    /// Whether a mentioned name is a pattern (`*.subs`, `a*`), with `*`
+    /// for any characters.
+    public static func isPattern(_ name: String) -> Bool {
+        name.contains("*")
+    }
+
+    /// Whether the glyph name `name` matches `pattern`, in which `*` stands
+    /// for any characters, none included: `*.subs` matches `two.subs` and
+    /// `a.ss01.subs`, `a*` matches `a`, `aacute` and `a.ss01`. Without a
+    /// `*`, only the name itself matches. Case counts, as in glyph names.
+    public static func name(_ name: String, matches pattern: String) -> Bool {
+        let parts = pattern.split(separator: "*", omittingEmptySubsequences: false)
+        guard parts.count > 1 else { return name == pattern }
+        guard name.hasPrefix(parts[0]) else { return false }
+        var rest = name.dropFirst(parts[0].count)
+        for part in parts.dropFirst().dropLast() where !part.isEmpty {
+            guard let found = rest.range(of: part, options: .literal) else { return false }
+            rest = rest[found.upperBound...]
+        }
+        return rest.hasSuffix(parts[parts.count - 1])
+    }
+
+    /// The names among `names` that `pattern` matches, in their order.
+    public static func names(matching pattern: String, in names: [String]) -> [String] {
+        names.filter { name($0, matches: pattern) }
+    }
+
     /// Whether a master written after `@` names the master `name`: the same
     /// letters and digits in any case, so `@Bold-Italic`, `@BoldItalic`
     /// and `@bold_italic` all name “Bold Italic”.
@@ -228,6 +310,10 @@ public enum GlyphMentions {
     /// written with after `@` (`@Bold-Italic`, `@Médium`).
     static func isMasterCharacter(_ c: Unicode.Scalar) -> Bool {
         CharacterSet.alphanumerics.contains(c) || "._-".unicodeScalars.contains(c)
+    }
+
+    private static func isWhitespace(_ c: Unicode.Scalar) -> Bool {
+        CharacterSet.whitespacesAndNewlines.contains(c)
     }
 
     static func isNameCharacter(_ c: Unicode.Scalar) -> Bool {

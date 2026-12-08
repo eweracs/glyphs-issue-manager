@@ -761,6 +761,9 @@ final class IssuesModel: ObservableObject {
     private func matches(_ issue: GitHubIssue, query: String) -> Bool {
         if query.hasPrefix("/") {
             let name = String(query.dropFirst())
+            if GlyphMentions.isPattern(name) {
+                return mentions(of: issue).contains { GlyphMentions.name($0.name.lowercased(), matches: name + "*") }
+            }
             return mentions(of: issue).contains { $0.name.lowercased().hasPrefix(name) }
         }
         let number = query.hasPrefix("#") ? String(query.dropFirst()) : query
@@ -1806,7 +1809,8 @@ final class IssuesModel: ObservableObject {
 
     /// Glyphs mentioned in the issue that exist in the font: slash notation
     /// in the title, the body and the comments, in a master if it names one
-    /// of the font's (`@Bold/a`).
+    /// of the font's (`@Bold/a`). A pattern (`/*.subs`) mentions every glyph
+    /// it matches, in the font's order.
     func mentions(of issue: GitHubIssue) -> [MentionedGlyph] {
         let comments = commentTexts(of: issue)
         if let cached = mentionCache[issue.number], cached.updatedAt == issue.updatedAt, cached.comments == comments {
@@ -1825,9 +1829,9 @@ final class IssuesModel: ObservableObject {
                     guard let found = self.master(written: written) else { continue }
                     master = found
                 }
-                let glyph = MentionedGlyph(name: name, master: master)
-                if seen.insert(glyph).inserted, GlyphsContext.glyphExists(name, in: font) {
-                    glyphs.append(glyph)
+                for name in GlyphsContext.glyphNames(named: name, in: font) {
+                    let glyph = MentionedGlyph(name: name, master: master)
+                    if seen.insert(glyph).inserted { glyphs.append(glyph) }
                 }
             }
         }
@@ -1882,15 +1886,20 @@ final class IssuesModel: ObservableObject {
         GlyphsContext.openTab(with: glyphs)
     }
 
-    /// Opens what a glyph link in a text points to: a glyph, a run of them
-    /// as a string (repeats included), or the glyphs with a tag or color.
+    /// Opens what a glyph link in a text points to: a glyph (or those a
+    /// pattern matches, `/*.subs`), a run of them as a string (repeats
+    /// included, a pattern's glyphs where it is), or the glyphs with a tag
+    /// or color.
     func open(_ link: GlyphLink) {
+        guard let font = currentFont else { return }
         switch link {
         case .glyph(let name, let id, _):
-            openGlyphs([MentionedGlyph(name: name, master: id.flatMap(master(id:)))])
+            let master = id.flatMap(master(id:))
+            openGlyphs(GlyphsContext.glyphNames(named: name, in: font).map { MentionedGlyph(name: $0, master: master) })
         case .run(let names, let id):
             let master = id.flatMap(master(id:))
-            GlyphsContext.openTab(with: names.map { MentionedGlyph(name: $0, master: master) }, keepingRepeats: true)
+            let glyphs = names.flatMap { GlyphsContext.glyphNames(named: $0, in: font) }.map { MentionedGlyph(name: $0, master: master) }
+            GlyphsContext.openTab(with: glyphs, keepingRepeats: true)
         case .collection(let collection):
             openGlyphs(glyphs(in: collection))
         }

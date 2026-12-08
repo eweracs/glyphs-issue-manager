@@ -3,14 +3,16 @@ import SwiftUI
 
 /// Renders an issue or comment body. `/glyphname` mentions that exist in the
 /// font become links that open the glyph in a new Edit tab, in the master
-/// named before them (`@Bold/a`); `@Bold` opens its glyphs as a string, as
+/// named before them (`@Bold/a`); a pattern (`/*.subs`) opens every glyph
+/// it matches. `@Bold` opens its glyphs as a string, as
 /// ⌥-clicking any of a run's glyphs does. `tag:wip` and `color:red` open
 /// the glyphs with that tag or color. Issues, commits, people and web
 /// addresses become links as on GitHub (References).
 struct MarkdownView: View {
     let markdown: String?
     let html: String?
-    /// Glyph names to link (already validated against the font).
+    /// Glyph names to link (already validated against the font); a
+    /// pattern is linked if it matches one.
     let glyphNames: Set<String>
     /// The font's masters, for glyphs mentioned in one.
     var masters: [FontMaster] = []
@@ -205,7 +207,11 @@ struct MarkdownView: View {
                 guard let found = masters.first(where: { GlyphMentions.master(written.name, matches: $0.name) }) else { continue }
                 masterID = found.id
             }
-            let mentions = run.mentions.filter { glyphNames.contains($0.name) }
+            let mentions = run.mentions.filter { mention in
+                mention.isPattern
+                    ? glyphNames.contains { GlyphMentions.name($0, matches: mention.name) }
+                    : glyphNames.contains(mention.name)
+            }
             guard !mentions.isEmpty else { continue }
             let names = mentions.map(\.name)
             for mention in mentions {

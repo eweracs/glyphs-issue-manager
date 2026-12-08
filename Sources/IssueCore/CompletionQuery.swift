@@ -72,9 +72,10 @@ public struct CompletionQuery: Equatable {
         case .tag, .color, .colour:
             return nil
         case .glyph:
-            // Back to the start of the run of names and slashes this one is in.
+            // Back to the start of the run of names (and patterns, `/*.sc`)
+            // and slashes this one is in.
             var runStart = at
-            while runStart > 0, isName(runStart - 1) || scalar(runStart - 1) == "/" { runStart -= 1 }
+            while runStart > 0, isName(runStart - 1) || scalar(runStart - 1) == "/" || scalar(runStart - 1) == "*" { runStart -= 1 }
             if scalar(runStart) == "/" {
                 guard opensWord(runStart) else { return nil }
             } else {

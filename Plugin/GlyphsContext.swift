@@ -70,6 +70,14 @@ enum GlyphsContext {
         font.glyphs.compactMap { $0.name }
     }
 
+    /// The glyphs a mentioned name names: the glyph of that name, if the
+    /// font has it, or for a pattern (`*.subs`) every glyph it matches, in
+    /// the font's order.
+    static func glyphNames(named name: String, in font: GSFont) -> [String] {
+        guard GlyphMentions.isPattern(name) else { return glyphExists(name, in: font) ? [name] : [] }
+        return GlyphMentions.names(matching: name, in: glyphNames(in: font))
+    }
+
     /// Component names of the glyph's layer in `masterID`, traversing nested components.
     static func componentNames(of name: String, in font: GSFont, masterID: String?) -> [String] {
         guard let layer = layer(of: name, in: font, masterID: masterID) else { return [] }

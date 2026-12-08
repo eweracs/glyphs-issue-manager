@@ -30,6 +30,58 @@ final class GlyphMentionsTests: XCTestCase {
         XCTAssertEqual(GlyphMentions.names(in: "a lone / slash, /123 and /.notdef"), [])
     }
 
+    func testFindsPatterns() {
+        XCTAssertEqual(GlyphMentions.names(in: "All /*.subs are too low"), ["*.subs"])
+        XCTAssertEqual(GlyphMentions.names(in: "/a* and /*acute, /a*.ss01"), ["a*", "*acute", "a*.ss01"])
+        XCTAssertEqual(GlyphMentions.names(in: "Check /*.subs."), ["*.subs"], "a sentence's full stop")
+        XCTAssertEqual(GlyphMentions.names(in: "Kern /T/*.sc"), ["T", "*.sc"])
+        XCTAssertEqual(GlyphMentions.mentions(in: "Kern /T/*.sc").count, 2)
+        XCTAssertEqual(GlyphMentions.runs(in: "Kern /T/*.sc").map(\.names), [["T", "*.sc"]])
+        XCTAssertEqual(GlyphMentions.mentions(in: "@Bold/*.sc").first?.master?.name, "Bold")
+        XCTAssertEqual(GlyphMentions.mentions(in: "x /*.sc").first?.isPattern, true)
+        XCTAssertEqual(GlyphMentions.mentions(in: "x /a.sc").first?.isPattern, false)
+    }
+
+    func testFindsEscapedPatterns() {
+        let text = #"/\*.subs and /\*.sups"#
+        let found = GlyphMentions.mentions(in: text)
+        XCTAssertEqual(found.map(\.name), ["*.subs", "*.sups"])
+        XCTAssertEqual(found.map { (text as NSString).substring(with: $0.range) }, [#"/\*.subs"#, #"/\*.sups"#])
+    }
+
+    func testPatternsNeedALetterOrDigit() {
+        XCTAssertEqual(GlyphMentions.names(in: "x = 1 /* comment */"), [], "a code comment")
+        XCTAssertEqual(GlyphMentions.names(in: "every /*, /** or /*.*"), [])
+        XCTAssertEqual(GlyphMentions.names(in: "/*1"), ["*1"])
+    }
+
+    func testStarsClosingEmphasisAreNotPatterns() {
+        XCTAssertEqual(GlyphMentions.names(in: "**/a**"), ["a"])
+        XCTAssertEqual(GlyphMentions.names(in: "*/a*"), ["a"])
+        XCTAssertEqual(GlyphMentions.names(in: "*Too wide: /a*"), ["a"])
+        XCTAssertEqual(GlyphMentions.names(in: "*Too wide: /a.*"), ["a"])
+        XCTAssertEqual(GlyphMentions.mentions(in: "**@Bold/a/b**").map(\.name), ["a", "b"])
+        XCTAssertEqual(GlyphMentions.names(in: "*/*.subs*"), ["*.subs"])
+        XCTAssertEqual(GlyphMentions.names(in: "*Note* then /a*"), ["a*"], "emphasis closed before")
+        XCTAssertEqual(GlyphMentions.names(in: "* list item /a*"), ["a*"], "a list's bullet")
+        XCTAssertEqual(GlyphMentions.names(in: "*open\n/a*"), ["a*"], "on another line")
+        XCTAssertEqual(GlyphMentions.names(in: #"*see /a\*"#), ["a*"], "an escaped star")
+        XCTAssertEqual(GlyphMentions.names(in: "in path/to/*/a"), [], "a path")
+    }
+
+    func testMatchesPatterns() {
+        let names = ["a", "aacute", "a.ss01", "two", "two.subs", "a.ss01.subs", "subs", "Aacute"]
+        XCTAssertEqual(GlyphMentions.names(matching: "*.subs", in: names), ["two.subs", "a.ss01.subs"])
+        XCTAssertEqual(GlyphMentions.names(matching: "a*", in: names), ["a", "aacute", "a.ss01", "a.ss01.subs"])
+        XCTAssertEqual(GlyphMentions.names(matching: "*acute", in: names), ["aacute", "Aacute"])
+        XCTAssertEqual(GlyphMentions.names(matching: "a*.subs", in: names), ["a.ss01.subs"])
+        XCTAssertEqual(GlyphMentions.names(matching: "*s*s*", in: names), ["a.ss01", "two.subs", "a.ss01.subs", "subs"])
+        XCTAssertEqual(GlyphMentions.names(matching: "two", in: names), ["two"], "no star: the name itself")
+        XCTAssertTrue(GlyphMentions.name("ab", matches: "a*b"))
+        XCTAssertFalse(GlyphMentions.name("aba", matches: "ab*ba"), "parts don't overlap")
+        XCTAssertTrue(GlyphMentions.name("abba", matches: "ab*ba"))
+    }
+
     /// The insertion at the caret, marked `|` in `text`.
     private func insert(_ names: [String], master: String? = nil, at text: String) -> String {
         let location = (text as NSString).range(of: "|").location
